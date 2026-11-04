@@ -145,6 +145,7 @@ type PerfMetricSample struct {
 	OutputTokens  int64  `json:"output_tokens" gorm:"default:0"`
 	Success       bool   `json:"success"`
 	IsChannelTest bool   `json:"-" gorm:"default:false;index:idx_perf_sample_slo,priority:1"`
+	IsAdminUser   bool   `json:"-" gorm:"default:false"`
 	CreatedAt     int64  `json:"created_at" gorm:"index:idx_perf_sample_created_at;index:idx_perf_sample_slo,priority:2"`
 }
 
@@ -182,7 +183,7 @@ type ModelSLOStatsRow struct {
 func GetModelSLOStats(startTs int64, endTs int64, modelName string, groups []string, sloTtftThresholdMs int64, sloTpotThresholdMs int64) ([]ModelSLOStatsRow, error) {
 	query := DB.Model(&PerfMetricSample{}).
 		Select("model_name, bucket_ts, latency_ms, ttft_ms, tpot_ms, has_ttft, output_tokens, success").
-		Where("created_at >= ? AND created_at <= ? AND is_channel_test = ?", startTs, endTs, false)
+		Where("created_at >= ? AND created_at <= ? AND is_channel_test = ? AND is_admin_user = ?", startTs, endTs, false, false)
 	if modelName != "" {
 		query = query.Where("model_name LIKE ? ESCAPE '!'", "%"+escapeLikeValue(modelName)+"%")
 	}

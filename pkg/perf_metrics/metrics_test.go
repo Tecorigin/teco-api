@@ -1,13 +1,17 @@
 package perfmetrics
 
 import (
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/gin-gonic/gin"
 )
 
 func TestBuildRelaySampleUsesCaptureTime(t *testing.T) {
@@ -34,6 +38,34 @@ func TestBuildRelaySamplePreservesChannelTestMarker(t *testing.T) {
 	}, true, 16)
 
 	require.True(t, sample.IsChannelTest)
+}
+
+func TestBuildRelaySampleMarksAdminUsers(t *testing.T) {
+	for _, test := range []struct {
+		role    int
+		isAdmin bool
+	}{
+		{role: common.RoleCommonUser, isAdmin: false},
+		{role: common.RoleAdminUser, isAdmin: true},
+		{role: common.RoleRootUser, isAdmin: true},
+	} {
+		sample := BuildRelaySample(&relaycommon.RelayInfo{
+			OriginModelName: "gpt-4o",
+			UserRole:        test.role,
+		}, true, 16)
+		assert.Equal(t, test.isAdmin, sample.IsAdminUser)
+	}
+}
+
+func TestCachedAdminRoleReachesRelaySample(t *testing.T) {
+	context, _ := gin.CreateTestContext(httptest.NewRecorder())
+	context.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+	(&model.UserBase{Role: common.RoleAdminUser}).WriteContext(context)
+
+	info := relaycommon.GenRelayInfoOpenAI(context, nil)
+	sample := BuildRelaySample(info, true, 16)
+
+	assert.True(t, sample.IsAdminUser)
 }
 
 func TestBuildQueryResultIncludesGroupRequestCount(t *testing.T) {

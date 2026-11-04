@@ -52,6 +52,7 @@ func BuildRelaySample(info *relaycommon.RelayInfo, success bool, outputTokens in
 		OutputTokens:  outputTokens,
 		GenerationMs:  generationMs,
 		IsChannelTest: info.IsChannelTest,
+		IsAdminUser:   info.UserRole >= common.RoleAdminUser,
 	}
 }
 
@@ -466,6 +467,7 @@ func recordSample(sample Sample, bucketTs int64) {
 		OutputTokens:  sample.OutputTokens,
 		Success:       sample.Success,
 		IsChannelTest: sample.IsChannelTest,
+		IsAdminUser:   sample.IsAdminUser,
 		CreatedAt:     time.Now().Unix(),
 	}); err != nil {
 		common.SysError(fmt.Sprintf("failed to record perf metric sample model=%s group=%s: %s", sample.Model, sample.Group, err.Error()))

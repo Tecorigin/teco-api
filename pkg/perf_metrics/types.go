@@ -17,6 +17,7 @@ type Sample struct {
 	OutputTokens  int64
 	GenerationMs  int64
 	IsChannelTest bool
+	IsAdminUser   bool
 }
 
 type QueryParams struct {
