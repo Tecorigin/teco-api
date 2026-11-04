@@ -5,13 +5,44 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+func TestAwsClientStreamingTimeout(t *testing.T) {
+	previousTimeout := common.RelayTimeout
+	common.RelayTimeout = 600
+	t.Cleanup(func() {
+		common.RelayTimeout = previousTimeout
+		service.InitHttpClient()
+	})
+	service.InitHttpClient()
+
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ApiKey: "key|us-east-1"}}
+	for _, testCase := range []struct {
+		name    string
+		stream  bool
+		timeout time.Duration
+	}{
+		{"stream", true, 0},
+		{"non-stream", false, 600 * time.Second},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			client, err := newAwsClient(ctx, info, testCase.stream)
+			require.NoError(t, err)
+			httpClient, ok := client.Options().HTTPClient.(*http.Client)
+			require.True(t, ok)
+			require.Equal(t, testCase.timeout, httpClient.Timeout)
+		})
+	}
+}
 
 func TestDoAwsClientRequest_AppliesRuntimeHeaderOverrideToAnthropicBeta(t *testing.T) {
 	t.Parallel()

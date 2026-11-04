@@ -491,6 +491,11 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	} else {
 		client = service.GetHttpClient()
 	}
+	if info.IsStream {
+		streamClient := *client
+		streamClient.Timeout = 0
+		client = &streamClient
+	}
 
 	var stopPinger context.CancelFunc
 	var pingerDone <-chan struct{}

@@ -1,10 +1,12 @@
 package channel
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -13,6 +15,45 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDoRequestStreamDoesNotInheritRelayTimeout(t *testing.T) {
+	previousTimeout := common.RelayTimeout
+	common.RelayTimeout = 1
+	t.Cleanup(func() {
+		common.RelayTimeout = previousTimeout
+		service.InitHttpClient()
+	})
+	service.InitHttpClient()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "text/event-stream")
+		writer.WriteHeader(http.StatusOK)
+		writer.(http.Flusher).Flush()
+		for count := 0; count < 3; count++ {
+			_, _ = writer.Write([]byte("data: ping\n\n"))
+			writer.(http.Flusher).Flush()
+			time.Sleep(400 * time.Millisecond)
+		}
+	}))
+	defer server.Close()
+
+	for _, stream := range []bool{true, false} {
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader("{}"))
+		req, err := http.NewRequest(http.MethodPost, server.URL, strings.NewReader("{}"))
+		require.NoError(t, err)
+		info := &relaycommon.RelayInfo{IsStream: stream, ChannelMeta: &relaycommon.ChannelMeta{}}
+		resp, err := DoRequest(ctx, req, info)
+		require.NoError(t, err)
+		_, err = io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if stream {
+			require.NoError(t, err)
+		} else {
+			require.Error(t, err)
+		}
+	}
+}
 
 func TestDoRequestCapturesUpstreamIDRegardlessOfStatus(t *testing.T) {
 	service.InitHttpClient()

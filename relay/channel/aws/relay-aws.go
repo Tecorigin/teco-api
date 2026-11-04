@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/relay/channel"
 	"github.com/QuantumNous/new-api/relay/channel/claude"
@@ -47,7 +48,7 @@ func newAwsInvokeContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), time.Duration(common.RelayTimeout)*time.Second)
 }
 
-func newAwsClient(c *gin.Context, info *relaycommon.RelayInfo) (*bedrockruntime.Client, error) {
+func newAwsClient(c *gin.Context, info *relaycommon.RelayInfo, isStream bool) (*bedrockruntime.Client, error) {
 	var (
 		httpClient *http.Client
 		err        error
@@ -59,6 +60,11 @@ func newAwsClient(c *gin.Context, info *relaycommon.RelayInfo) (*bedrockruntime.
 		}
 	} else {
 		httpClient = service.GetHttpClient()
+	}
+	if isStream {
+		streamClient := *httpClient
+		streamClient.Timeout = 0
+		httpClient = &streamClient
 	}
 
 	awsSecret := strings.Split(info.ApiKey, "|")
@@ -89,7 +95,7 @@ func newAwsClient(c *gin.Context, info *relaycommon.RelayInfo) (*bedrockruntime.
 }
 
 func doAwsClientRequest(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor, requestBody io.Reader) (any, error) {
-	awsCli, err := newAwsClient(c, info)
+	awsCli, err := newAwsClient(c, info, info.IsStream && !a.IsNova)
 	if err != nil {
 		return nil, types.NewError(err, types.ErrorCodeChannelAwsClientError)
 	}
@@ -253,8 +259,11 @@ func awsHandler(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor) (*types
 }
 
 func awsStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor) (*types.NewAPIError, *dto.Usage) {
-	ctx, cancel := newAwsInvokeContext()
+	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
+	streamingTimeout := time.Duration(constant.StreamingTimeout) * time.Second
+	idleTimer := time.AfterFunc(streamingTimeout, cancel)
+	defer idleTimer.Stop()
 
 	awsResp, err := a.AwsClient.InvokeModelWithResponseStream(ctx, a.AwsReq.(*bedrockruntime.InvokeModelWithResponseStreamInput))
 	if err != nil {
@@ -273,6 +282,7 @@ func awsStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor) (
 	}
 
 	for event := range stream.Events() {
+		idleTimer.Reset(streamingTimeout)
 		switch v := event.(type) {
 		case *bedrockruntimeTypes.ResponseStreamMemberChunk:
 			info.SetFirstResponseTime()
@@ -287,6 +297,9 @@ func awsStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor) (
 			fmt.Println("union is nil or unknown type")
 			return types.NewError(errors.New("nil or unknown response type"), types.ErrorCodeInvalidRequest), nil
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return types.NewError(err, types.ErrorCodeAwsInvokeError), nil
 	}
 
 	claude.HandleStreamFinalResponse(c, info, claudeInfo)
