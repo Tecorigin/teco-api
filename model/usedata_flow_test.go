@@ -139,40 +139,45 @@ func TestLogQuotaDataSplitsRowsByUseGroupTokenChannelAndNode(t *testing.T) {
 	CacheQuotaDataLock.Unlock()
 
 	LogQuotaData(QuotaDataLogParams{
-		UserID:    1,
-		Username:  "alice",
-		ModelName: "gpt-a",
-		CreatedAt: 3661,
-		UseGroup:  "vip",
-		TokenID:   11,
-		ChannelID: 1,
-		NodeName:  "node-a",
-		Quota:     100,
-		TokenUsed: 40,
+		UserID:           1,
+		Username:         "alice",
+		ModelName:        "gpt-a",
+		CreatedAt:        3661,
+		UseGroup:         "vip",
+		TokenID:          11,
+		ChannelID:        1,
+		NodeName:         "node-a",
+		Quota:            100,
+		PromptTokens:     30,
+		CompletionTokens: 10,
+	})
+	SaveQuotaDataCache()
+
+	LogQuotaData(QuotaDataLogParams{
+		UserID:           1,
+		Username:         "alice",
+		ModelName:        "gpt-a",
+		CreatedAt:        3700,
+		UseGroup:         "vip",
+		TokenID:          11,
+		ChannelID:        1,
+		NodeName:         "node-a",
+		Quota:            50,
+		PromptTokens:     15,
+		CompletionTokens: 5,
 	})
 	LogQuotaData(QuotaDataLogParams{
-		UserID:    1,
-		Username:  "alice",
-		ModelName: "gpt-a",
-		CreatedAt: 3700,
-		UseGroup:  "vip",
-		TokenID:   11,
-		ChannelID: 1,
-		NodeName:  "node-a",
-		Quota:     50,
-		TokenUsed: 20,
-	})
-	LogQuotaData(QuotaDataLogParams{
-		UserID:    1,
-		Username:  "alice",
-		ModelName: "gpt-a",
-		CreatedAt: 3700,
-		UseGroup:  "default",
-		TokenID:   11,
-		ChannelID: 1,
-		NodeName:  "node-a",
-		Quota:     25,
-		TokenUsed: 10,
+		UserID:           1,
+		Username:         "alice",
+		ModelName:        "gpt-a",
+		CreatedAt:        3700,
+		UseGroup:         "default",
+		TokenID:          11,
+		ChannelID:        1,
+		NodeName:         "node-a",
+		Quota:            25,
+		PromptTokens:     6,
+		CompletionTokens: 4,
 	})
 
 	SaveQuotaDataCache()
@@ -187,7 +192,10 @@ func TestLogQuotaDataSplitsRowsByUseGroupTokenChannelAndNode(t *testing.T) {
 	require.Equal(t, "node-a", rows[0].NodeName)
 	require.Equal(t, 2, rows[0].Count)
 	require.Equal(t, 150, rows[0].Quota)
+	require.Equal(t, 45, rows[0].PromptTokens)
+	require.Equal(t, 15, rows[0].CompletionTokens)
 	require.Equal(t, 60, rows[0].TokenUsed)
 	require.Equal(t, "default", rows[1].UseGroup)
 	require.Equal(t, 25, rows[1].Quota)
+	require.Equal(t, 10, rows[1].TokenUsed)
 }

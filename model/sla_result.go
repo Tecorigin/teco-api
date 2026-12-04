@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 
@@ -19,7 +20,7 @@ type SLAResult struct {
 	Username          string `gorm:"type:varchar(191)"`
 	ModelName         string `gorm:"type:varchar(191)"`
 	StartedAt         int64
-	FinishedAt        int64
+	FinishedAt        int64 `gorm:"index"`
 	Attempt           int
 	Succeeded         bool
 }
@@ -62,9 +63,25 @@ func RecordSLAResult(result SLAResult) error {
 		return tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "bucket_key"}},
 			DoUpdates: clause.Assignments(map[string]interface{}{
-				"total":  gorm.Expr("total + ?", 1),
-				"failed": gorm.Expr("failed + ?", bucket.Failed),
+				"total":  gorm.Expr("? + ?", clause.Column{Table: clause.CurrentTable, Name: "total"}, bucket.Total),
+				"failed": gorm.Expr("? + ?", clause.Column{Table: clause.CurrentTable, Name: "failed"}, bucket.Failed),
 			}),
 		}).Create(&bucket).Error
 	})
+}
+
+func DeleteExpiredSLAResultsBatch(ctx context.Context, cutoff int64, limit int) (int64, error) {
+	if cutoff <= 0 || limit <= 0 {
+		return 0, fmt.Errorf("invalid SLA result cleanup cutoff or limit")
+	}
+	var ids []int64
+	if err := DB.WithContext(ctx).Model(&SLAResult{}).
+		Where("finished_at < ?", cutoff).Order("finished_at").Limit(limit).Pluck("id", &ids).Error; err != nil {
+		return 0, err
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	result := DB.WithContext(ctx).Where("id IN ? AND finished_at < ?", ids, cutoff).Delete(&SLAResult{})
+	return result.RowsAffected, result.Error
 }
