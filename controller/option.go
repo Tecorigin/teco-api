@@ -268,13 +268,8 @@ func UpdateOption(c *gin.Context) {
 			return
 		}
 	case "theme.frontend":
-		if option.Value != "default" && option.Value != "classic" {
-			c.JSON(http.StatusOK, gin.H{
-				"success": false,
-				"message": "无效的主题值，可选值：default（新版前端）、classic（经典前端）",
-			})
-			return
-		}
+		common.ApiErrorMsg(c, "前端主题切换已停用")
+		return
 	case "GroupRatio", "GroupInputRatio", "GroupOutputRatio":
 		if option.Key == "GroupRatio" {
 			err = ratio_setting.CheckGroupRatio(option.Value.(string))

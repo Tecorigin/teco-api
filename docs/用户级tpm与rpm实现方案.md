@@ -227,9 +227,9 @@ userRateLimit:{scope}:{ruleID}:{userID}
 
 页面实现位于：
 
-- `web/default/src/features/system-settings/request-limits/user-rate-limit-section.tsx`
-- `web/default/src/features/system-settings/request-limits/user-rate-limit-api.ts`
-- `web/default/src/features/system-settings/security/section-registry.tsx`
+- `web/src/features/system-settings/request-limits/user-rate-limit-section.tsx`
+- `web/src/features/system-settings/request-limits/user-rate-limit-api.ts`
+- `web/src/features/system-settings/security/section-registry.tsx`
 
 页面提供单行快速配置表单：
 
@@ -239,7 +239,7 @@ userRateLimit:{scope}:{ruleID}:{userID}
 - 下方表格集中展示、编辑和删除已有规则。
 - 用户、用户组选项读取既有管理 API；模型选项读取限流管理专用的模型名称接口，覆盖所有分组的已启用模型。该接口与限流 CRUD 具有相同的管理员权限要求，且不返回渠道信息。
 
-所有新增文案通过 `web/default/scripts/add-missing-keys.mjs` 写入全部前端语言，并执行 `bun run i18n:sync`。
+所有新增文案通过 `web/scripts/add-missing-keys.mjs` 写入全部前端语言，并执行 `bun run i18n:sync`。
 
 ### 模型目录展示
 
@@ -275,7 +275,7 @@ userRateLimit:{scope}:{ruleID}:{userID}
 
 ```bash
 go test ./model ./controller -run 'TestGetEffectiveUserRateLimitPrefersSpecificScope|TestNewUserRateLimitScopes|TestPricingCatalogAndEffectiveRateLimits'
-cd web/default && bun run build
+cd web && bun run build
 ```
 
 以上命令分别验证六层规则匹配、实际限流展示，以及默认前端生产构建。

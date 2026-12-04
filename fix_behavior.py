@@ -1,4 +1,4 @@
-with open('web/default/src/features/system-settings/general/system-behavior-section.tsx') as f:
+with open('web/src/features/system-settings/general/system-behavior-section.tsx') as f:
     content = f.read()
 
 # Find the third conflict block
@@ -114,7 +114,7 @@ replacement = """          <FormField
 
 new_content = content[:start_idx] + replacement + content[end_idx:]
 
-with open('web/default/src/features/system-settings/general/system-behavior-section.tsx', 'w') as f:
+with open('web/src/features/system-settings/general/system-behavior-section.tsx', 'w') as f:
     f.write(new_content)
 
 print("system-behavior-section.tsx conflict 3 resolved")

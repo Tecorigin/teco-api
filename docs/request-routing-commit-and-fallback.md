@@ -54,7 +54,7 @@
 | [test/test_routing_tokens.py](../test/test_routing_tokens.py) | token 路由相关验证脚本 |
 | [request-routing.md](request-routing.md) | 功能、限制和验证说明 |
 
-前端主要变更位于 [request-routing-section.tsx](../web/default/src/features/system-settings/models/request-routing-section.tsx)、[request-routing-rule-list.tsx](../web/default/src/features/system-settings/models/request-routing-rule-list.tsx)、[request-routing-rule-editor.tsx](../web/default/src/features/system-settings/models/request-routing-rule-editor.tsx) 和 [request-routing-schema.ts](../web/default/src/features/system-settings/models/request-routing-schema.ts)，配套修改系统设置注册、组件及多语言文件。
+前端主要变更位于 [request-routing-section.tsx](../web/src/features/system-settings/models/request-routing-section.tsx)、[request-routing-rule-list.tsx](../web/src/features/system-settings/models/request-routing-rule-list.tsx)、[request-routing-rule-editor.tsx](../web/src/features/system-settings/models/request-routing-rule-editor.tsx) 和 [request-routing-schema.ts](../web/src/features/system-settings/models/request-routing-schema.ts)，配套修改系统设置注册、组件及多语言文件。
 
 规则列表支持搜索、区间与渠道展示、详情及新增/编辑抽屉；新增、修改、删除确认和总开关直接保存，JSON 模式保留显式保存动作。失败时保留草稿，取消不提交。
 

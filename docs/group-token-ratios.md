@@ -430,14 +430,14 @@ final_quota = QuotaRoundChecked(quota_before_group × GroupRatio)
 
 前端主要接入位置：
 
-- [group-ratio-visual-editor.tsx](../web/default/src/features/system-settings/models/group-ratio-visual-editor.tsx)：表格列、行序列化和详情。
-- [group-ratio-form.tsx](../web/default/src/features/system-settings/models/group-ratio-form.tsx)：可视化与 JSON 编辑、保存保护。
-- [ratio-settings-card.tsx](../web/default/src/features/system-settings/models/ratio-settings-card.tsx)：schema、默认值、重置和保存参数。
-- [billing/section-registry.tsx](../web/default/src/features/system-settings/billing/section-registry.tsx)：分组定价入口默认值。
-- [system-settings/types.ts](../web/default/src/features/system-settings/types.ts)：共享配置类型。
-- [usage-logs/types.ts](../web/default/src/features/usage-logs/types.ts)：新增日志字段类型。
-- [details-dialog.tsx](../web/default/src/features/usage-logs/components/dialogs/details-dialog.tsx)：账单生效系数显示。
-- [add-missing-keys.mjs](../web/default/scripts/add-missing-keys.mjs)：`--group-token-ratios` 定向翻译写入。
+- [group-ratio-visual-editor.tsx](../web/src/features/system-settings/models/group-ratio-visual-editor.tsx)：表格列、行序列化和详情。
+- [group-ratio-form.tsx](../web/src/features/system-settings/models/group-ratio-form.tsx)：可视化与 JSON 编辑、保存保护。
+- [ratio-settings-card.tsx](../web/src/features/system-settings/models/ratio-settings-card.tsx)：schema、默认值、重置和保存参数。
+- [billing/section-registry.tsx](../web/src/features/system-settings/billing/section-registry.tsx)：分组定价入口默认值。
+- [system-settings/types.ts](../web/src/features/system-settings/types.ts)：共享配置类型。
+- [usage-logs/types.ts](../web/src/features/usage-logs/types.ts)：新增日志字段类型。
+- [details-dialog.tsx](../web/src/features/usage-logs/components/dialogs/details-dialog.tsx)：账单生效系数显示。
+- [add-missing-keys.mjs](../web/scripts/add-missing-keys.mjs)：`--group-token-ratios` 定向翻译写入。
 
 相关设置页面和模型抽屉的默认值也补齐了新增字段，没有修改已有品牌、署名和版权头。
 
@@ -483,7 +483,7 @@ git diff --check
 在前端目录：
 
 ```bash
-cd web/default
+cd web
 bun run oxlint -c .oxlintrc.json src/features/usage-logs/components/dialogs/details-dialog.tsx
 bun run build
 bun run typecheck
@@ -492,7 +492,7 @@ bun run typecheck
 需要重写本次翻译词条时，使用项目既有脚本，不手工修改语言 JSON：
 
 ```bash
-cd web/default
+cd web
 bun scripts/add-missing-keys.mjs --group-token-ratios
 bun run i18n:sync
 ```

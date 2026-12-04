@@ -86,8 +86,8 @@ service.RelayErrorHandler(c, httpResp, false)
 
 - [model/log.go](../model/log.go)：`RecordErrorLog` 优先采用非空的 `other.upstream_request_id` 写入独立列，避免已有 ID 只停留在 `other` 中。
 - [controller/relay.go](../controller/relay.go)：每次模型请求尝试前清空 `RelayInfo` 中的 ID、来源，以及对应 Gin context key，防止跨尝试串用。
-- [details-dialog.tsx](../web/default/src/features/usage-logs/components/dialogs/details-dialog.tsx)：详情优先读取独立列，缺失时兼容读取 `other.upstream_request_id`。
-- [usage-logs/types.ts](../web/default/src/features/usage-logs/types.ts)：补齐日志 `other` 中的 ID、来源类型。
+- [details-dialog.tsx](../web/src/features/usage-logs/components/dialogs/details-dialog.tsx)：详情优先读取独立列，缺失时兼容读取 `other.upstream_request_id`。
+- [usage-logs/types.ts](../web/src/features/usage-logs/types.ts)：补齐日志 `other` 中的 ID、来源类型。
 
 上游请求 ID 原有独立列和查询索引继续使用，本次没有为这个问题新增数据库列。新写入的错误日志可以通过独立 ID 字段查询；历史日志仅在 `other` 中有 ID 的，详情可以显示，但没有自动回填独立列，因此独立字段检索不保证命中这些旧记录。
 
@@ -174,11 +174,11 @@ logs.is_stream = true AND logs.stream_status = 'error'
 
 涉及前端文件：
 
-- [common-logs-filter-bar.tsx](../web/default/src/features/usage-logs/components/common-logs-filter-bar.tsx)
-- [lib/filter.ts](../web/default/src/features/usage-logs/lib/filter.ts)
-- [lib/utils.ts](../web/default/src/features/usage-logs/lib/utils.ts)
-- [types.ts](../web/default/src/features/usage-logs/types.ts)
-- [日志路由](../web/default/src/routes/_authenticated/usage-logs/$section.tsx)
+- [common-logs-filter-bar.tsx](../web/src/features/usage-logs/components/common-logs-filter-bar.tsx)
+- [lib/filter.ts](../web/src/features/usage-logs/lib/filter.ts)
+- [lib/utils.ts](../web/src/features/usage-logs/lib/utils.ts)
+- [types.ts](../web/src/features/usage-logs/types.ts)
+- [日志路由](../web/src/routes/_authenticated/usage-logs/$section.tsx)
 
 [controller/log.go](../controller/log.go) 的管理员、用户日志接口及统计接口均识别 `stream_error=1`。未传参数时保持原有查询行为。页面复用现有 `Stream Status`、`All`、`Error` 翻译，本次没有新增翻译键。
 
