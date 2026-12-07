@@ -116,6 +116,7 @@ const CONDITION_INPUT_OPTIONS: {
   { value: 'len', labelKey: 'Full input length' },
   { value: 'p', labelKey: 'Billable input tokens' },
   { value: 'c', labelKey: 'Billable output tokens' },
+  { value: 'header', labelKey: 'Header' },
 ]
 const OPS: TierConditionInput['op'][] = ['<', '<=', '>', '>=']
 
@@ -432,9 +433,13 @@ function ConditionRow({ condition, onChange, onRemove }: ConditionRowProps) {
   const currentInputOption = CONDITION_INPUT_OPTIONS.find(
     (option) => option.value === condition.var
   )
+  const isHeader = condition.var === 'header'
+  const operators = isHeader ? ['exists'] : OPS
+  const operatorLabel = (operator: string) =>
+    operator === 'exists' ? t('Exists') : operator
 
   return (
-    <div className='flex items-center gap-2'>
+    <div className='flex flex-wrap items-center gap-2'>
       <Select
         items={[
           ...CONDITION_INPUT_OPTIONS.map((option) => ({
@@ -443,9 +448,24 @@ function ConditionRow({ condition, onChange, onRemove }: ConditionRowProps) {
           })),
         ]}
         value={condition.var}
-        onValueChange={(value) =>
-          onChange({ ...condition, var: value as TierConditionInput['var'] })
-        }
+        onValueChange={(value) => {
+          if (value === null) return
+          if (value === 'header') {
+            onChange({
+              var: 'header',
+              op: 'exists',
+              value: 'X-MinerU-Pdf-Page-Count',
+            })
+          } else if (isHeader) {
+            onChange({
+              var: value as TierConditionInput['var'],
+              op: '<',
+              value: 200000,
+            })
+          } else {
+            onChange({ ...condition, var: value as TierConditionInput['var'] })
+          }
+        }}
       >
         <SelectTrigger className='w-32' size='sm'>
           <SelectValue>
@@ -465,7 +485,7 @@ function ConditionRow({ condition, onChange, onRemove }: ConditionRowProps) {
         </SelectContent>
       </Select>
       <Select
-        items={OPS.map((op) => ({ value: op, label: op }))}
+        items={operators.map((op) => ({ value: op, label: operatorLabel(op) }))}
         value={condition.op}
         onValueChange={(value) =>
           onChange({ ...condition, op: value as TierConditionInput['op'] })
@@ -476,24 +496,38 @@ function ConditionRow({ condition, onChange, onRemove }: ConditionRowProps) {
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
           <SelectGroup>
-            {OPS.map((op) => (
+            {operators.map((op) => (
               <SelectItem key={op} value={op}>
-                {op}
+                {operatorLabel(op)}
               </SelectItem>
             ))}
           </SelectGroup>
         </SelectContent>
       </Select>
-      <DraftNumberInput
-        min={0}
-        value={condition.value}
-        onValueChange={(value) => onChange({ ...condition, value })}
-        placeholder='tokens'
-        className='w-32'
-      />
-      <span className='text-muted-foreground text-xs'>
-        {formatTokenHint(condition.value)}
-      </span>
+      {isHeader ? (
+        <Input
+          value={String(condition.value)}
+          onChange={(event) =>
+            onChange({ ...condition, value: event.target.value })
+          }
+          placeholder='X-MinerU-Pdf-Page-Count'
+          aria-label={t('Header name')}
+          className='h-8 min-w-40 flex-1 font-mono text-xs'
+        />
+      ) : (
+        <>
+          <DraftNumberInput
+            min={0}
+            value={condition.value}
+            onValueChange={(value) => onChange({ ...condition, value })}
+            placeholder='tokens'
+            className='w-32'
+          />
+          <span className='text-muted-foreground text-xs'>
+            {formatTokenHint(condition.value)}
+          </span>
+        </>
+      )}
       <Button
         variant='ghost'
         size='icon'
@@ -611,19 +645,29 @@ function VisualTierCard({
         <PriceField
           label={t(variable.label)}
           value={value}
-          onChange={(next) => handlePriceChange(fieldKey, priceToUnitCost(next))}
+          onChange={(next) =>
+            handlePriceChange(fieldKey, priceToUnitCost(next))
+          }
         />
         {isASRSecondPrice && (
-          <p className='text-muted-foreground text-xs'>{t('USD per input audio second')}</p>
+          <p className='text-muted-foreground text-xs'>
+            {t('USD per input audio second')}
+          </p>
         )}
         {variable.priceUnit === 'per-image' && (
-          <p className='text-muted-foreground text-xs'>{t('USD per generated image')}</p>
+          <p className='text-muted-foreground text-xs'>
+            {t('USD per generated image')}
+          </p>
         )}
         {variable.key === 'vid_s' && (
-          <p className='text-muted-foreground text-xs'>{t('USD per generated video second')}</p>
+          <p className='text-muted-foreground text-xs'>
+            {t('USD per generated video second')}
+          </p>
         )}
         {variable.priceUnit === 'per-ten-thousand-characters' && (
-          <p className='text-muted-foreground text-xs'>{t('USD per 10,000 input characters')}</p>
+          <p className='text-muted-foreground text-xs'>
+            {t('USD per 10,000 input characters')}
+          </p>
         )}
       </div>
     )
@@ -904,13 +948,14 @@ function RawExprEditor({ exprString, onChange }: RawExprEditorProps) {
             {t('Variables')}: <code>len</code>, <code>p</code>, <code>c</code>,{' '}
             <code>cr</code>, <code>cc</code>, <code>cc1h</code>,{' '}
             <code>img</code>, <code>img_o</code>, <code>ai</code>,{' '}
-            <code>ao</code>
+            <code>ao</code>, <code>pdf_n</code>
           </div>
           <div>
             {t('Functions')}: <code>tier(name, value)</code>, <code>max</code>,{' '}
             <code>min</code>, <code>ceil</code>, <code>floor</code>,{' '}
             <code>abs</code>, <code>header(name)</code>,{' '}
-            <code>param(path)</code>, <code>has(source, text)</code>
+            <code>header_exists(name)</code>, <code>param(path)</code>,{' '}
+            <code>has(source, text)</code>
           </div>
         </AlertDescription>
       </Alert>
@@ -1376,6 +1421,7 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
   const { t } = useTranslation()
   const [promptTokens, setPromptTokens] = useState(0)
   const [completionTokens, setCompletionTokens] = useState(0)
+  const [headerJson, setHeaderJson] = useState('{}')
   const [extras, setExtras] = useState<ExtraTokenValues>({
     cacheReadTokens: 0,
     cacheCreateTokens: 0,
@@ -1388,6 +1434,7 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
     imageGenerationCount: 0,
     videoGenerationSeconds: 0,
     speechSynthesisInputCharacters: 0,
+    pdfPages: 0,
   })
 
   const usesExtras = useMemo(
@@ -1395,11 +1442,28 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
     [effectiveExpr]
   )
 
-  const result = useMemo(
-    () =>
-      evalExprLocally(effectiveExpr, promptTokens, completionTokens, extras),
-    [effectiveExpr, promptTokens, completionTokens, extras]
-  )
+  const result = useMemo(() => {
+    try {
+      const headers: unknown = JSON.parse(headerJson)
+      if (
+        headers === null ||
+        typeof headers !== 'object' ||
+        Array.isArray(headers) ||
+        Object.values(headers).some((value) => typeof value !== 'string')
+      ) {
+        return { cost: 0, matchedTier: '', error: t('Invalid JSON format') }
+      }
+      return evalExprLocally(
+        effectiveExpr,
+        promptTokens,
+        completionTokens,
+        extras,
+        headers as Record<string, string>
+      )
+    } catch {
+      return { cost: 0, matchedTier: '', error: t('Invalid JSON format') }
+    }
+  }, [effectiveExpr, promptTokens, completionTokens, extras, headerJson, t])
 
   return (
     <div className='bg-muted/30 space-y-3 rounded-md border p-3'>
@@ -1435,11 +1499,12 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
             // BILLING_EXTRA_VARS only contains pricing variables; they are
             // guaranteed to have a non-null `field` (the `len` condition-only
             // variable is filtered out). Narrow the type here for safety.
-            if (!variable.field) return null
-            const stateKey = (variable.estimatorStateKey ?? variable.field.replace(
-              'Price',
-              'Tokens'
-            )) as keyof ExtraTokenValues
+            if (!variable.field || variable.key === 'pdf_n') return null
+            const stateKey = (variable.estimatorStateKey ??
+              variable.field.replace(
+                'Price',
+                'Tokens'
+              )) as keyof ExtraTokenValues
             return (
               <div key={variable.key} className='space-y-1'>
                 <Label className='text-xs'>{t(variable.shortLabel)}</Label>
@@ -1456,6 +1521,18 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
               </div>
             )
           })}
+        </div>
+      )}
+      {effectiveExpr.includes('header_exists(') && (
+        <div className='space-y-1'>
+          <Label className='text-xs'>{t('Request headers (JSON)')}</Label>
+          <Textarea
+            value={headerJson}
+            onChange={(event) => setHeaderJson(event.target.value)}
+            placeholder='{"X-MinerU-Pdf-Page-Count":"5"}'
+            rows={2}
+            className='font-mono text-xs'
+          />
         </div>
       )}
       <div

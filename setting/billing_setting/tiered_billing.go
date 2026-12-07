@@ -2,6 +2,7 @@ package billing_setting
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	"github.com/QuantumNous/new-api/setting/config"
@@ -91,13 +92,18 @@ func smokeTestExpr(exprStr string) error {
 		},
 	}
 
+	if billingexpr.UsedVars(exprStr)["pdf_n"] {
+		for _, pages := range []string{"0", "1", "10000"} {
+			requests = append(requests, billingexpr.RequestInput{Headers: map[string]string{"X-MinerU-Pdf-Page-Count": pages}})
+		}
+	}
 	for _, v := range vectors {
 		for _, request := range requests {
 			result, _, err := billingexpr.RunExprWithRequest(exprStr, v, request)
 			if err != nil {
 				return fmt.Errorf("vector {p=%g, c=%g}: run failed: %w", v.P, v.C, err)
 			}
-			if result < 0 {
+			if result < 0 || math.IsNaN(result) || math.IsInf(result, 0) {
 				return fmt.Errorf("vector {p=%g, c=%g}: result %f < 0", v.P, v.C, result)
 			}
 		}

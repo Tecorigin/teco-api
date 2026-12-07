@@ -18,6 +18,62 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestPDFPageTierPreConsumeAndSettlement(t *testing.T) {
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error { saved[key] = value; return nil }))
+	quotaBefore := common.QuotaPerUnit
+	inputBefore, outputBefore := ratio_setting.GroupInputRatio2JSONString(), ratio_setting.GroupOutputRatio2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+		require.NoError(t, ratio_setting.UpdateGroupInputRatioByJSONString(inputBefore))
+		require.NoError(t, ratio_setting.UpdateGroupOutputRatioByJSONString(outputBefore))
+		common.QuotaPerUnit = quotaBefore
+	})
+	common.QuotaPerUnit = 500000
+	const expression = `header_exists("X-MinerU-Pdf-Page-Count") ? tier("pdf", p * 0 + c * 0 + pdf_n * 0.25) : tier("token", p * 2 + c * 4)`
+	expressions, err := common.Marshal(map[string]string{"pdf-tier-test": expression})
+	require.NoError(t, err)
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode":    `{"pdf-tier-test":"tiered_expr"}`,
+		"billing_setting.billing_expr":    string(expressions),
+		"group_ratio_setting.group_ratio": `{"default":1}`,
+	}))
+	require.NoError(t, ratio_setting.UpdateGroupInputRatioByJSONString(`{"default":0.5}`))
+	require.NoError(t, ratio_setting.UpdateGroupOutputRatioByJSONString(`{"default":0.8}`))
+	require.NoError(t, billing_setting.SmokeTestExpr(expression))
+	require.Error(t, billing_setting.SmokeTestExpr(`header_exists("X-MinerU-Pdf-Page-Count") ? tier("pdf", pdf_n * -1) : tier("token", p * 2)`))
+	for _, test := range []struct {
+		name    string
+		headers map[string]string
+		want    int
+		invalid bool
+	}{
+		{"five pages", map[string]string{"X-MinerU-Pdf-Page-Count": "5"}, 625000, false},
+		{"zero pages", map[string]string{"X-MinerU-Pdf-Page-Count": "0"}, 0, false},
+		{"absent", nil, 660, false},
+		{"invalid", map[string]string{"X-MinerU-Pdf-Page-Count": "-1"}, 0, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+			info := &relaycommon.RelayInfo{OriginModelName: "pdf-tier-test", UserGroup: "default", UsingGroup: "default", RequestHeaders: test.headers}
+			price, err := ModelPriceHelper(ctx, info, 1000, &types.TokenCountMeta{MaxTokens: 100})
+			if test.invalid {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, test.want, price.QuotaToPreConsume)
+			info.RequestHeaders = map[string]string{"X-MinerU-Pdf-Page-Count": "999"}
+			frozen, err := ResolveIncomingBillingExprRequestInput(ctx, info)
+			require.NoError(t, err)
+			result, err := billingexpr.ComputeTieredQuotaWithRequest(info.TieredBillingSnapshot, billingexpr.TokenParams{P: 1000, C: 100}, frozen)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, result.ActualQuotaAfterGroup)
+		})
+	}
+}
+
 func TestModelPriceHelperGroupTokenRatios(t *testing.T) {
 	inputBefore, outputBefore := ratio_setting.GroupInputRatio2JSONString(), ratio_setting.GroupOutputRatio2JSONString()
 	modelBefore, completionBefore := ratio_setting.ModelRatio2JSONString(), ratio_setting.CompletionRatio2JSONString()

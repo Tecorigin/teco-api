@@ -12,13 +12,7 @@ import (
 
 func ResolveIncomingBillingExprRequestInput(c *gin.Context, info *relaycommon.RelayInfo) (billingexpr.RequestInput, error) {
 	if info != nil && info.BillingRequestInput != nil {
-		input := cloneRequestInput(*info.BillingRequestInput)
-		merged := cloneStringMap(info.RequestHeaders)
-		for k, v := range input.Headers {
-			merged[k] = v
-		}
-		input.Headers = merged
-		return input, nil
+		return cloneRequestInput(*info.BillingRequestInput), nil
 	}
 
 	input := billingexpr.RequestInput{}

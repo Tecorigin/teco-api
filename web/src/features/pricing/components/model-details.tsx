@@ -1357,7 +1357,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
               showRechargePrice={showRechargePrice}
             />
             {isDynamic && (
-              <DynamicPricingBreakdown billingExpr={props.model.billing_expr} />
+              <DynamicPricingBreakdown billingExpr={props.model.billing_expr} hideTierConditions />
             )}
             {/* <GroupPricingSection
               model={props.model}

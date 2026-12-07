@@ -42,7 +42,7 @@ func groupTokenPriceDimensions(node ast.Node) (input, output, media bool) {
 			input = true
 		case "c":
 			output = true
-		case "img", "img_o", "ai", "ao", "asr_s", "img_n", "vid_s", "tts_c":
+		case "img", "img_o", "ai", "ao", "asr_s", "img_n", "vid_s", "tts_c", "pdf_n":
 			media = true
 		}
 		return false

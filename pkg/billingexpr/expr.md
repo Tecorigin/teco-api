@@ -133,6 +133,41 @@ of `img_o`, which remains the upstream-reported image output **token** count.
 `tts_c` applies only to `/v1/audio/speech`. The gateway counts the request's
 UTF-8 characters before pre-consume and reuses that frozen count at settlement.
 
+### PDF 单页价格与请求头阶梯条件
+
+阶梯条件可选择 **请求头 / 存在** 并填写任意请求头名称；生成的表达式为
+`header_exists("X-MinerU-Pdf-Page-Count")`。该函数按名称判断存在性，大小写不敏感，
+`0` 和空值都视为存在。PDF 页数本身不允许空值。
+
+媒体定价中的 **PDF 每页单价** 使用 `pdf_n` 变量。数量来自客户端
+`X-MinerU-Pdf-Page-Count`，内部乘 $10^6$，系数为美元/页。
+页数限制为 `0–10000` 的十进制整数；负数、小数、空值、重复头、越界值会拒绝请求。
+未提供页数头时 `pdf_n=0`。新建档位不会自动清空其他价格，表达式仍是唯一计费规则。
+
+例如第一档输入、输出单价均为 0，PDF 单价为每页 $0.25，第二档按 token 计费：
+
+```text
+header_exists("X-MinerU-Pdf-Page-Count")
+   ? tier("pdf", p * 0 + c * 0 + pdf_n * 0.25)
+   : tier("token", p * 2 + c * 4)
+```
+
+头为 `5` 时按 5 页收费，头为 `0` 时仍命中第一档且基础费用为 0；缺少头则走第二档。
+也可以将请求头存在与长度条件组合；最后一个无条件档位作为兜底，按从上到下的顺序匹配。
+
+PDF 单价与 ASR、图片等媒体单价一样使用单一价格输入，不在编辑器中单独进行币种换算。
+平台统一配置汇率和金额展示。
+整体分组倍率仍作用于费用，输入/输出 token 系数不改变 PDF 单价。
+既有工具附加费和请求倍率规则仍按原逻辑运行；若需要仅收页费，请勿为该场景配置额外工具收费。
+修改汇率不会重写已保存的表达式。
+
+原始请求头在预扣时冻结，重试和结算复用同一份上下文；即使上游成功响应未提供 usage，
+仍可按冻结页数结算。消费日志记录 `pdf_page_count`（包括 0）；失败沿用原退款流程。
+
+**信任边界：** 本功能不读取 PDF 验证页数，也不进行跨请求文档去重。
+首次报总页数、后续报 0 由 MinerU 保证；入口应限制此头只能由可信 MinerU 调用携带，
+否则普通客户端可以伪造 0 页规避 token 基础费用。
+
 ### Group Input and Output Coefficients
 
 `GroupInputRatio` adjusts the expression's `p`, `cr`, `cc` and `cc1h` price

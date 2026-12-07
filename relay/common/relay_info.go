@@ -542,8 +542,8 @@ func cloneRequestHeaders(c *gin.Context) map[string]string {
 	headers := make(map[string]string, len(c.Request.Header))
 	for key := range c.Request.Header {
 		value := strings.TrimSpace(c.Request.Header.Get(key))
-		if value == "" {
-			continue
+		if strings.EqualFold(key, "X-MinerU-Pdf-Page-Count") {
+			value = strings.Join(c.Request.Header.Values(key), ",")
 		}
 		headers[key] = value
 	}

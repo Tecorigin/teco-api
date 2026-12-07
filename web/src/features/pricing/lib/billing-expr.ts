@@ -42,7 +42,12 @@ export type BillingVar = {
   isBase?: boolean
   isConditionOnly?: boolean
   group?: string
-  priceUnit?: 'per-million-tokens' | 'per-ten-thousand-characters' | 'per-second' | 'per-image'
+  priceUnit?:
+    | 'per-million-tokens'
+    | 'per-ten-thousand-characters'
+    | 'per-second'
+    | 'per-image'
+    | 'per-page'
   estimatorStateKey?: string
 }
 
@@ -181,6 +186,17 @@ export const BILLING_VARS: BillingVar[] = [
     priceUnit: 'per-ten-thousand-characters',
     estimatorStateKey: 'speechSynthesisInputCharacters',
   },
+  {
+    key: 'pdf_n',
+    field: 'pdfPagePrice',
+    tierField: 'pdf_page_unit_cost',
+    label: 'PDF page price',
+    shortLabel: 'PDF page price',
+    side: 'input',
+    group: 'media',
+    priceUnit: 'per-page',
+    estimatorStateKey: 'pdfPages',
+  },
 ]
 
 /** Vars that have real price fields (excludes condition-only vars like `len`) */
@@ -275,9 +291,37 @@ export type RequestRuleGroup = {
 }
 
 export type TierCondition = {
-  var: 'p' | 'c' | 'len'
-  op: '<' | '<=' | '>' | '>='
-  value: number
+  var: 'p' | 'c' | 'len' | 'header'
+  op: '<' | '<=' | '>' | '>=' | 'exists'
+  value: number | string
+}
+
+export const TIER_CONDITION_PATTERN = String.raw`(?:(?:p|c|len)\s*(?:<=|<|>=|>)\s*[\d.eE+]+|header_exists\("(?:[^"\\]|\\.)*"\))`
+
+export function parseTierConditions(expression: string): TierCondition[] {
+  const conditions: TierCondition[] = []
+  for (const match of expression.matchAll(
+    new RegExp(TIER_CONDITION_PATTERN, 'g')
+  )) {
+    const header = match[0].match(/^header_exists\(("(?:[^"\\]|\\.)*")\)$/)
+    if (header) {
+      conditions.push({
+        var: 'header',
+        op: 'exists',
+        value: JSON.parse(header[1]) as string,
+      })
+      continue
+    }
+    const numeric = match[0].match(/^(p|c|len)\s*(<=|<|>=|>)\s*([\d.eE+]+)$/)
+    if (numeric) {
+      conditions.push({
+        var: numeric[1] as TierCondition['var'],
+        op: numeric[2] as TierCondition['op'],
+        value: Number(numeric[3]),
+      })
+    }
+  }
+  return conditions
 }
 
 export type ParsedTier = {
@@ -315,9 +359,7 @@ export function parseTiersFromExpr(exprStr: string): ParsedTier[] {
   if (!exprStr) return []
   try {
     const { body } = stripExprVersion(exprStr)
-    const condGroup =
-      `((?:(?:p|c|len)\\s*(?:<|<=|>|>=)\\s*[\\d.eE+]+)` +
-      `(?:\\s*&&\\s*(?:p|c|len)\\s*(?:<|<=|>|>=)\\s*[\\d.eE+]+)*)`
+    const condGroup = `(${TIER_CONDITION_PATTERN}(?:\\s*&&\\s*${TIER_CONDITION_PATTERN})*)`
     const tierRe = new RegExp(
       `(?:${condGroup}\\s*\\?\\s*)?tier\\("([^"]*)",\\s*([^)]+)\\)`,
       'g'
@@ -326,19 +368,7 @@ export function parseTiersFromExpr(exprStr: string): ParsedTier[] {
     let m
     while ((m = tierRe.exec(body)) !== null) {
       const condStr = m[1] || ''
-      const conditions: TierCondition[] = []
-      if (condStr) {
-        for (const cp of condStr.split(/\s*&&\s*/)) {
-          const cm = cp.trim().match(/^(p|c|len)\s*(<|<=|>|>=)\s*([\d.eE+]+)$/)
-          if (cm) {
-            conditions.push({
-              var: cm[1] as TierCondition['var'],
-              op: cm[2] as TierCondition['op'],
-              value: Number(cm[3]),
-            })
-          }
-        }
-      }
+      const conditions = parseTierConditions(condStr)
       const tier = parseTierBody(m[3]) as ParsedTier
       tier.label = m[2]
       tier.conditions = conditions

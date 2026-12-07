@@ -208,13 +208,16 @@ function buildTypeDetailSegments(
             ].includes(entry.field)
         )
         .map((entry) => {
-          const unit = entry.priceUnit === 'per-second'
-            ? '/s'
-            : entry.priceUnit === 'per-image'
-              ? '/image'
-               : entry.priceUnit === 'per-ten-thousand-characters'
-                 ? '/10k-characters'
-              : '/M'
+          let unit = '/M'
+          if (entry.priceUnit === 'per-page') {
+            unit = t('/page')
+          } else if (entry.priceUnit === 'per-second') {
+            unit = '/s'
+          } else if (entry.priceUnit === 'per-image') {
+            unit = '/image'
+          } else if (entry.priceUnit === 'per-ten-thousand-characters') {
+            unit = '/10k-characters'
+          }
           return `${t(entry.shortLabel)} ${formatPriceCompact(entry.price)}${unit}`
         })
       if (otherEntries.length > 0) {

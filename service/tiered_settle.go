@@ -19,6 +19,9 @@ type TieredResultWrapper = billingexpr.TieredResult
 // report them as text-only. This function normalizes to text-only when
 // sub-categories are separately priced.
 func BuildTieredTokenParams(usage *dto.Usage, isClaudeUsageSemantic bool, usedVars map[string]bool, asrInputSeconds float64, imageGenerationCount uint, videoGenerationSeconds float64, ttsInputCharacters ...int) billingexpr.TokenParams {
+	if usage == nil {
+		usage = &dto.Usage{}
+	}
 	characterCount := 0
 	if len(ttsInputCharacters) > 0 {
 		characterCount = ttsInputCharacters[0]

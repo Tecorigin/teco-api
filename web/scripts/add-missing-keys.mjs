@@ -500,6 +500,23 @@ if (process.argv.includes('--group-token-ratios')) {
     selectedKeys = new Set(Object.keys(groupTokenRatioLabels.en))
 }
 
+if (process.argv.includes('--pdf-page-tiers')) {
+    const keys = ['Header name', 'Request headers (JSON)', 'PDF page price', 'PDF pages', 'USD per PDF page', 'CNY per PDF page', 'Duplicate PDF page count header', 'PDF page count must be an integer between 0 and 10000']
+    const labels = {
+        en: keys,
+        zh: ['请求头名称', '请求头（JSON）', 'PDF 每页单价', 'PDF 页数', '美元/PDF 页', '人民币/PDF 页', 'PDF 页数请求头重复', 'PDF 页数必须为 0 到 10000 的整数'],
+        'zh-TW': ['請求標頭名稱', '請求標頭（JSON）', 'PDF 每頁單價', 'PDF 頁數', '美元/PDF 頁', '人民幣/PDF 頁', 'PDF 頁數請求標頭重複', 'PDF 頁數必須為 0 到 10000 的整數'],
+        fr: ['Nom de l’en-tête', 'En-têtes de requête (JSON)', 'Prix par page PDF', 'Pages PDF', 'USD par page PDF', 'CNY par page PDF', 'En-tête de nombre de pages PDF dupliqué', 'Le nombre de pages PDF doit être un entier entre 0 et 10000'],
+        ja: ['ヘッダー名', 'リクエストヘッダー（JSON）', 'PDF ページ単価', 'PDF ページ数', 'USD/PDF ページ', 'CNY/PDF ページ', 'PDF ページ数ヘッダーが重複しています', 'PDF ページ数は 0 から 10000 の整数で指定してください'],
+        ru: ['Имя заголовка', 'Заголовки запроса (JSON)', 'Цена за страницу PDF', 'Страницы PDF', 'USD за страницу PDF', 'CNY за страницу PDF', 'Заголовок числа страниц PDF повторяется', 'Число страниц PDF должно быть целым от 0 до 10000'],
+        vi: ['Tên tiêu đề', 'Tiêu đề yêu cầu (JSON)', 'Đơn giá mỗi trang PDF', 'Số trang PDF', 'USD mỗi trang PDF', 'CNY mỗi trang PDF', 'Tiêu đề số trang PDF bị trùng', 'Số trang PDF phải là số nguyên từ 0 đến 10000'],
+    }
+    for (const [locale, values] of Object.entries(labels)) {
+        Object.assign(newKeys[locale], Object.fromEntries(keys.map((key, index) => [key, values[index]])))
+    }
+    selectedKeys = new Set(keys)
+}
+
 async function main() {
     let totalAdded = 0
 

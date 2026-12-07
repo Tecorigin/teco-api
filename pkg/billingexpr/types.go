@@ -43,6 +43,7 @@ type TokenParams struct {
 // during Expr execution. This replaces the old Breakdown mechanism —
 // the Expr itself is the single source of truth for billing logic.
 type TraceResult struct {
+	PDFPages    *int    `json:"pdf_page_count,omitempty"`
 	MatchedTier string  `json:"matched_tier"`
 	Cost        float64 `json:"cost"`
 }
@@ -68,6 +69,7 @@ type BillingSnapshot struct {
 
 // TieredResult holds everything needed after running tiered settlement.
 type TieredResult struct {
+	PDFPages               *int    `json:"pdf_page_count,omitempty"`
 	ActualQuotaBeforeGroup float64 `json:"actual_quota_before_group"`
 	ActualQuotaAfterGroup  int     `json:"actual_quota_after_group"`
 	MatchedTier            string  `json:"matched_tier"`

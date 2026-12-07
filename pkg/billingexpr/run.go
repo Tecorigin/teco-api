@@ -3,6 +3,7 @@ package billingexpr
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,7 +31,7 @@ func RunExprWithRequest(exprStr string, params TokenParams, request RequestInput
 	if err != nil {
 		return 0, TraceResult{}, err
 	}
-	return runProgram(prog, params, request)
+	return runProgram(prog, UsedVars(exprStr), params, request)
 }
 
 // RunExprByHash is like RunExpr but accepts a pre-computed hash for the cache
@@ -45,14 +46,41 @@ func RunExprByHashWithRequest(exprStr, hash string, params TokenParams, request 
 	if err != nil {
 		return 0, TraceResult{}, err
 	}
-	return runProgram(prog, params, request)
+	return runProgram(prog, UsedVars(exprStr), params, request)
 }
 
-func runProgram(prog *vm.Program, params TokenParams, request RequestInput) (float64, TraceResult, error) {
+func runProgram(prog *vm.Program, usedVars map[string]bool, params TokenParams, request RequestInput) (float64, TraceResult, error) {
 	trace := TraceResult{}
 	headers := normalizeHeaders(request.Headers)
+	pdfPages := float64(0)
+	if usedVars["pdf_n"] {
+		for key, value := range request.Headers {
+			if !strings.EqualFold(strings.TrimSpace(key), "X-MinerU-Pdf-Page-Count") {
+				continue
+			}
+			if trace.PDFPages != nil {
+				return 0, trace, fmt.Errorf("duplicate X-MinerU-Pdf-Page-Count header")
+			}
+			value = strings.TrimSpace(value)
+			if value == "" || strings.IndexFunc(value, func(character rune) bool { return character < '0' || character > '9' }) >= 0 {
+				return 0, trace, fmt.Errorf("X-MinerU-Pdf-Page-Count must be an integer between 0 and 10000")
+			}
+			pages, err := strconv.ParseUint(value, 10, 32)
+			if err != nil || pages > 10000 {
+				return 0, trace, fmt.Errorf("X-MinerU-Pdf-Page-Count must be an integer between 0 and 10000")
+			}
+			pageCount := int(pages)
+			trace.PDFPages = &pageCount
+			pdfPages = float64(pages) * 1_000_000
+		}
+	}
 
 	env := map[string]interface{}{
+		"pdf_n": pdfPages,
+		"header_exists": func(key string) bool {
+			_, exists := headers[strings.ToLower(strings.TrimSpace(key))]
+			return exists
+		},
 		"p":     params.P,
 		"c":     params.C,
 		"len":   params.Len,
@@ -135,7 +163,7 @@ func normalizeHeaders(headers map[string]string) map[string]string {
 	for key, value := range headers {
 		k := strings.ToLower(strings.TrimSpace(key))
 		v := strings.TrimSpace(value)
-		if k == "" || v == "" {
+		if k == "" {
 			continue
 		}
 		normalized[k] = v

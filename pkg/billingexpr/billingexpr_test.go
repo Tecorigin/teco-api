@@ -5,7 +5,44 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestPDFPageTierBilling(t *testing.T) {
+	const expression = `header_exists("X-MinerU-Pdf-Page-Count") ? tier("pdf", p * 0 + c * 0 + pdf_n * 0.25) : tier("token", p * 2 + c * 4)`
+	for _, test := range []struct {
+		name    string
+		headers map[string]string
+		cost    float64
+		tier    string
+		invalid bool
+	}{
+		{"absent", nil, 24000, "token", false},
+		{"five", map[string]string{"X-MinerU-Pdf-Page-Count": "5"}, 1250000, "pdf", false},
+		{"zero", map[string]string{"x-mineru-pdf-page-count": "0"}, 0, "pdf", false},
+		{"empty", map[string]string{"X-MinerU-Pdf-Page-Count": ""}, 0, "", true},
+		{"negative", map[string]string{"X-MinerU-Pdf-Page-Count": "-1"}, 0, "", true},
+		{"fraction", map[string]string{"X-MinerU-Pdf-Page-Count": "1.5"}, 0, "", true},
+		{"too many", map[string]string{"X-MinerU-Pdf-Page-Count": "10001"}, 0, "", true},
+		{"overflow", map[string]string{"X-MinerU-Pdf-Page-Count": "18446744073709551616"}, 0, "", true},
+		{"duplicate", map[string]string{"X-MinerU-Pdf-Page-Count": "5,0"}, 0, "", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cost, trace, err := billingexpr.RunExprWithRequest(expression, billingexpr.TokenParams{P: 10000, C: 1000}, billingexpr.RequestInput{Headers: test.headers})
+			if test.invalid {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, test.cost, cost)
+			assert.Equal(t, test.tier, trace.MatchedTier)
+		})
+	}
+	cost, _, err := billingexpr.RunExprWithRequest(`header_exists("X-Document") ? tier("present", 3) : tier("missing", 1)`, billingexpr.TokenParams{}, billingexpr.RequestInput{Headers: map[string]string{"x-document": ""}})
+	require.NoError(t, err)
+	assert.Equal(t, 3.0, cost)
+}
 
 // ---------------------------------------------------------------------------
 // Claude-style: fixed tiers, input > 200K changes both input & output price

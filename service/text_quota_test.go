@@ -21,6 +21,30 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestPDFPageTierSettlementLogWithoutUsage(t *testing.T) {
+	const expression = `header_exists("X-MinerU-Pdf-Page-Count") ? tier("pdf", p * 0 + c * 0 + pdf_n * 0.25) : tier("token", p * 2 + c * 4)`
+	for _, test := range []struct {
+		pages string
+		want  int
+	}{{"5", 625000}, {"0", 0}} {
+		t.Run(test.pages, func(t *testing.T) {
+			info := &relaycommon.RelayInfo{
+				TieredBillingSnapshot: &billingexpr.BillingSnapshot{BillingMode: "tiered_expr", ExprString: expression, ExprHash: billingexpr.ExprHashString(expression), GroupRatio: 1, QuotaPerUnit: 500000},
+				BillingRequestInput:   &billingexpr.RequestInput{Headers: map[string]string{"X-MinerU-Pdf-Page-Count": test.pages}},
+			}
+			params := BuildTieredTokenParams(nil, false, billingexpr.UsedVars(expression), 0, 0, 0)
+			ok, quota, result := TryTieredSettle(info, params)
+			require.True(t, ok)
+			require.NotNil(t, result)
+			assert.Equal(t, test.want, quota)
+			other := map[string]interface{}{}
+			InjectTieredBillingInfo(other, info, result)
+			assert.Equal(t, *result.PDFPages, other["pdf_page_count"])
+			assert.Equal(t, "pdf", other["matched_tier"])
+		})
+	}
+}
+
 func TestTieredGroupTokenRatiosPreserveMediaAndToolFees(t *testing.T) {
 	expression := `tier("base", p * 2 + c * 8 + cr * 0.2 + cc * 2.5 + img * 2.5 + img_o)`
 	inputRatio, outputRatio := 0.5, 0.8

@@ -200,6 +200,9 @@ function BillingBreakdown(props: {
   const baseInputUSD = other.model_ratio != null ? other.model_ratio * 2.0 : 0
 
   if (isTieredExpr) {
+    if (other.pdf_page_count != null) {
+      rows.push({ label: t('PDF pages'), value: String(other.pdf_page_count) })
+    }
     rows.push({
       label: t('Billing Mode'),
       value: t('Dynamic Pricing'),
@@ -213,7 +216,9 @@ function BillingBreakdown(props: {
       }
       for (const entry of tieredSummary.priceEntries) {
         let unit = '/M'
-        if (entry.priceUnit === 'per-second') {
+        if (entry.priceUnit === 'per-page') {
+          unit = t('/page')
+        } else if (entry.priceUnit === 'per-second') {
           unit = '/s'
         } else if (entry.priceUnit === 'per-image') {
           unit = '/image'
@@ -1081,6 +1086,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
           <DetailSection label={t('Dynamic Pricing')}>
             <DynamicPricingBreakdown
               compact
+              hideTierConditions
               billingExpr={decodeBillingExprB64(other.expr_b64)}
               matchedTierLabel={other.matched_tier}
               hideCacheColumns={!hasAnyCacheTokens(other)}

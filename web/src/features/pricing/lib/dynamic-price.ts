@@ -91,9 +91,12 @@ export function formatDynamicUnitPrice(
   const groupRatio = options.groupRatioMultiplier ?? 1
   const priceRate = options.priceRate ?? 1
   const usdExchangeRate = options.usdExchangeRate ?? 1
-  const priceUSD = priceUnit === 'per-second' || priceUnit === 'per-image'
-    ? value * groupRatio
-    : (value * groupRatio) / TOKEN_UNIT_DIVISORS[options.tokenUnit]
+  const priceUSD =
+    priceUnit === 'per-second' ||
+    priceUnit === 'per-image' ||
+    priceUnit === 'per-page'
+      ? value * groupRatio
+      : (value * groupRatio) / TOKEN_UNIT_DIVISORS[options.tokenUnit]
   const displayPrice = applyRechargeRate(
     priceUSD,
     options.showRechargePrice ?? false,

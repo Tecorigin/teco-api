@@ -336,6 +336,9 @@ func InjectTieredBillingInfo(other map[string]interface{}, relayInfo *relaycommo
 		other["group_output_ratio"] = *snap.GroupOutputRatio
 	}
 	if result != nil {
+		if result.PDFPages != nil {
+			other["pdf_page_count"] = *result.PDFPages
+		}
 		other["matched_tier"] = result.MatchedTier
 	} else if snap.EstimatedTier != "" {
 		other["matched_tier"] = snap.EstimatedTier
