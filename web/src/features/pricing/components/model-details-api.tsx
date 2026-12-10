@@ -364,6 +364,13 @@ function buildMediaSample(lang: Lang, ctx: SampleContext): string {
   let payload:
     | ImageGenerationRequest
     | VideoGenerationRequest
+    | {
+        model: string
+        content: { type: 'text'; text: string }[]
+        resolution: string
+        duration: number
+        ratio: string
+      }
     | SpeechRecognitionRequest
     | SpeechSynthesisRequest
 
@@ -392,6 +399,19 @@ function buildMediaSample(lang: Lang, ctx: SampleContext): string {
       voice: 'default',
       response_format: 'wav',
       speed: 1,
+    }
+  } else if (ctx.endpointType === 'minimax-video-v2') {
+    payload = {
+      model: ctx.modelName,
+      content: [
+        {
+          type: 'text',
+          text: '\u4e00\u4e2a\u7537\u5b69\u5728\u6d77\u8fb9\u6253\u7bee\u7403\uff0c\u5915\u9633\u897f\u4e0b\uff0c\u955c\u5934\u7f13\u6162\u63a8\u8fdb',
+        },
+      ],
+      resolution: '480P',
+      duration: 4,
+      ratio: '16:9',
     }
   } else if (ctx.endpointType === 'openai-video') {
     payload = {
@@ -508,6 +528,7 @@ function buildSample(
     [
       'image-generation',
       'openai-video',
+      'minimax-video-v2',
       'speech-recognition',
       'openai-speech',
     ].includes(endpointType)

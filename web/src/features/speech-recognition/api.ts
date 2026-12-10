@@ -19,7 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 import { parseModelTags } from '@/features/models/lib/model-utils'
 import { api } from '@/lib/api'
 
-import type { ModelOption, SpeechRecognitionRequest, SpeechRecognitionResponse } from './types'
+import type {
+  ModelOption,
+  SpeechRecognitionRequest,
+  SpeechRecognitionResponse,
+} from './types'
 
 async function getAllModels() {
   const response = await api.get('/api/models/tags')
@@ -27,7 +31,9 @@ async function getAllModels() {
   return items as Array<{ model_name: string; tags?: string }>
 }
 
-export async function getUserModels(includeAll = false): Promise<ModelOption[]> {
+export async function getUserModels(
+  includeAll = false
+): Promise<ModelOption[]> {
   const [userModelsRes, modelsRes] = await Promise.all([
     api.get('/api/user/models'),
     includeAll ? Promise.resolve([]) : getAllModels(),
@@ -38,12 +44,17 @@ export async function getUserModels(includeAll = false): Promise<ModelOption[]> 
   }
 
   if (includeAll) {
-    return userModelsRes.data.data.map((model: string) => ({ label: model, value: model }))
+    return userModelsRes.data.data.map((model: string) => ({
+      label: model,
+      value: model,
+    }))
   }
 
   const speechModelSet = new Set(
     modelsRes
-      .filter((item) => parseModelTags(item.tags).includes('语音识别'))
+      .filter((item) =>
+        parseModelTags(item.tags).includes('Speech Recognition')
+      )
       .map((item) => item.model_name)
   )
 

@@ -141,6 +141,14 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 		return nil
 	}
 	hasVideo := hasVideoInMetadata(req.Metadata)
+	if len(req.Content) > 0 {
+		var content []ContentItem
+		if common.Unmarshal(req.Content, &content) == nil {
+			hasVideo = lo.ContainsBy(content, func(item ContentItem) bool {
+				return item.Type == "video_url" || item.VideoURL != nil
+			})
+		}
+	}
 	resolution, _ := req.Metadata["resolution"].(string)
 	ratio, ok := GetVideoInputRatio(info.OriginModelName, resolution, hasVideo)
 	if !ok || ratio == 1.0 {
@@ -148,6 +156,8 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 	}
 	return map[string]float64{"video_input": ratio}
 }
+
+func (*TaskAdaptor) SupportsVideoContent() bool { return true }
 
 // hasVideoInMetadata 直接检查 metadata 的 content 数组是否包含 video_url 条目，
 // 避免构建完整的上游 requestPayload。
@@ -278,9 +288,14 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq) (*
 
 	// Add images if present
 	if req.HasImage() {
+		role := ""
+		if len(req.Images) > 1 {
+			role = "reference_image"
+		}
 		for _, imgURL := range req.Images {
 			r.Content = append(r.Content, ContentItem{
 				Type: "image_url",
+				Role: role,
 				ImageURL: &MediaURL{
 					URL: imgURL,
 				},
@@ -291,6 +306,12 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq) (*
 	metadata := req.Metadata
 	if err := taskcommon.UnmarshalMetadata(metadata, &r); err != nil {
 		return nil, errors.Wrap(err, "unmarshal metadata failed")
+	}
+	if len(req.Content) > 0 {
+		r.Content = nil
+		if err := common.Unmarshal(req.Content, &r.Content); err != nil {
+			return nil, errors.Wrap(err, "invalid content")
+		}
 	}
 
 	if sec, _ := strconv.Atoi(req.Seconds); sec > 0 {

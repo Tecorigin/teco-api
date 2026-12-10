@@ -88,6 +88,7 @@ func SetRelayRouter(router *gin.Engine) {
 	{
 		playgroundVideoRouter.POST("/videos", controller.RelayTask)
 		playgroundVideoRouter.POST("/videos/generations", controller.RelayTask)
+		playgroundVideoRouter.POST("/videos/minimax", controller.RelayTask)
 	}
 	relayV1Router := router.Group("/v1")
 	relayV1Router.Use(middleware.RouteTag("relay"))

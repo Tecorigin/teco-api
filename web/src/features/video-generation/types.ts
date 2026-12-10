@@ -3,9 +3,19 @@ export interface ModelOption {
   value: string
 }
 
+export type ReferenceMediaKind = 'image' | 'video' | 'audio'
+
+export interface ReferenceMedia {
+  kind: ReferenceMediaKind
+  url: string
+}
+
 export interface VideoGenerationRequest {
   model: string
   prompt: string
+  references?: ReferenceMedia[]
+  h3Resolution?: string
+  h3Ratio?: string
   size: string
   seconds: number
   response_format: 'url'

@@ -127,8 +127,11 @@ at most 3600 seconds, then reuses that frozen value at settlement. It is not an
 audio-token variable: `asr_s * 0.02` means $0.02 per second.
 
 `img_n` reads the validated OpenAI Images `n` parameter (default 1), while
-`vid_s` reads the validated video task `seconds` parameter. They are independent
-of `img_o`, which remains the upstream-reported image output **token** count.
+`vid_s` reads the validated video task duration (`seconds` or `duration`,
+depending on the endpoint). For MiniMax H3 `/v2/video_generation`, the charge is
+based on the request's `duration`, without reference-video seconds from query
+usage. These variables are independent of `img_o`, which remains the
+upstream-reported image output **token** count.
 
 `tts_c` applies only to `/v1/audio/speech`. The gateway counts the request's
 UTF-8 characters before pre-consume and reuses that frozen count at settlement.

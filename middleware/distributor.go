@@ -353,7 +353,10 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 		relayMode := relayconstant.RelayModeVideoSubmit
 		c.Set("relay_mode", relayMode)
 		shouldSelectChannel = false
-	} else if strings.HasPrefix(c.Request.URL.Path, "/v1/videos") {
+	} else if strings.HasPrefix(c.Request.URL.Path, "/v1/videos") || c.FullPath() == "/v2/video_generation" || c.FullPath() == "/pg/videos/minimax" || c.FullPath() == "/v2/query/video_generation/:task_id" {
+		if c.FullPath() == "/v2/video_generation" || c.FullPath() == "/pg/videos/minimax" {
+			c.Set("platform", string(constant.TaskPlatformMiniMaxV2))
+		}
 		// Video task requests should parse model from task payload directly instead of generic ModelRequest.
 		relayMode := relayconstant.RelayModeUnknown
 		if c.Request.Method == http.MethodPost {

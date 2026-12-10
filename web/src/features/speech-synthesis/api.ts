@@ -39,7 +39,7 @@ export async function getUserModels(): Promise<ModelOption[]> {
 
   const speechModelSet = new Set(
     modelsRes
-      .filter((item) => parseModelTags(item.tags).includes('语音合成'))
+      .filter((item) => parseModelTags(item.tags).includes('Speech Synthesis'))
       .map((item) => item.model_name)
   )
 
@@ -48,7 +48,9 @@ export async function getUserModels(): Promise<ModelOption[]> {
     .map((model: string) => ({ label: model, value: model }))
 }
 
-export async function synthesizeSpeech(payload: SpeechSynthesisRequest): Promise<Blob> {
+export async function synthesizeSpeech(
+  payload: SpeechSynthesisRequest
+): Promise<Blob> {
   const response = await api.post('/pg/audio/speech', payload, {
     responseType: 'blob',
     skipErrorHandler: true,

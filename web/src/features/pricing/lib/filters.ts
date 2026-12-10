@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { parseModelTags } from '@/features/models/lib/model-utils'
+
 import {
   SORT_OPTIONS,
   FILTER_ALL,
@@ -161,11 +163,13 @@ export function filterAndSortModels(
  * Parse tags from comma-separated string
  */
 export function parseTags(tagsString?: string): string[] {
-  if (!tagsString) return []
-  return tagsString
-    .split(/[,;|\s]+/)
-    .map((t) => t.trim())
-    .filter(Boolean)
+  return parseModelTags(
+    tagsString
+      ?.match(
+        /\b(?:(?:image|video)[_ -]+generation|speech[_ -]+(?:recognition|synthesis))(?=$|[,;|\s])|[^,;|\s]+/gi
+      )
+      ?.join(',')
+  )
 }
 
 /**
@@ -183,7 +187,7 @@ export function extractAllTags(models: PricingModel[]): string[] {
     }
   })
 
-  return Array.from(tagSet).sort((a, b) => a.localeCompare(b))
+  return [...tagSet].sort((a, b) => a.localeCompare(b))
 }
 
 /**
@@ -195,7 +199,7 @@ export function filterByTag(
 ): PricingModel[] {
   if (tag === FILTER_ALL) return models
 
-  const tagLower = tag.toLowerCase()
+  const tagLower = (parseModelTags(tag)[0] ?? tag).toLowerCase()
   return models.filter((m) => {
     if (!m.tags) return false
     const modelTags = parseTags(m.tags).map((t) => t.toLowerCase())

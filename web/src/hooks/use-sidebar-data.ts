@@ -65,12 +65,12 @@ export function useSidebarData(): SidebarData {
             icon: FlaskConical,
           },
           {
-            title: t('Text-to-Image'),
+            title: t('Image Generation'),
             url: '/image-generation',
             icon: Image,
           },
           {
-            title: t('Text-to-Video'),
+            title: t('Video Generation'),
             url: '/video-generation',
             icon: Video,
           },

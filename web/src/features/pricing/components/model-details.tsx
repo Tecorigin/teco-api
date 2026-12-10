@@ -59,6 +59,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { getModelTagLabel } from '@/features/models/lib/model-utils'
 import { getPerfMetrics } from '@/features/performance-metrics/api'
 import {
   formatLatency,
@@ -598,7 +599,7 @@ function ModelBackendProviderSection(props: { model: PricingModel }) {
   if (tags.length > 0) {
     cells.push(
       <CatalogInfoCell key='tags' label={t('Tags')}>
-        <CatalogPillList items={tags} />
+        <CatalogPillList items={tags.map((tag) => getModelTagLabel(tag, t))} />
       </CatalogInfoCell>
     )
   }
@@ -1357,7 +1358,10 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
               showRechargePrice={showRechargePrice}
             />
             {isDynamic && (
-              <DynamicPricingBreakdown billingExpr={props.model.billing_expr} hideTierConditions />
+              <DynamicPricingBreakdown
+                billingExpr={props.model.billing_expr}
+                hideTierConditions
+              />
             )}
             {/* <GroupPricingSection
               model={props.model}

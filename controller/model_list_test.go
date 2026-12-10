@@ -34,6 +34,60 @@ type userModelsResponse struct {
 	Data    []string `json:"data"`
 }
 
+func TestPricingCatalogVisibilityByRole(t *testing.T) {
+	database := setupModelListControllerTestDB(t)
+	model.InvalidatePricingCache()
+	t.Cleanup(model.InvalidatePricingCache)
+	const ownGroup = "pricing-visibility-own"
+	const otherGroup = "pricing-visibility-other"
+	require.NoError(t, database.Create(&model.Channel{Id: 1, Name: "visibility", Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled}).Error)
+	require.NoError(t, database.Create(&[]model.Ability{
+		{ChannelId: 1, Model: "visibility-own-model", Group: ownGroup, Enabled: true},
+		{ChannelId: 1, Model: "visibility-other-model", Group: otherGroup, Enabled: true},
+	}).Error)
+	require.NoError(t, database.Create(&[]model.User{
+		{Id: 1001, Username: "visibility-admin", AffCode: "vis-admin", Group: ownGroup, Role: common.RoleAdminUser, Status: common.UserStatusEnabled},
+		{Id: 1002, Username: "visibility-user", AffCode: "vis-user", Group: ownGroup, Role: common.RoleCommonUser, Status: common.UserStatusEnabled},
+		{Id: 1003, Username: "visibility-disabled", AffCode: "vis-disabled", Group: ownGroup, Role: common.RoleAdminUser, Status: common.UserStatusDisabled},
+		{Id: 1004, Username: "visibility-root", AffCode: "vis-root", Group: ownGroup, Role: common.RoleRootUser, Status: common.UserStatusEnabled},
+	}).Error)
+
+	for _, test := range []struct {
+		name     string
+		userID   int
+		seesOwn  bool
+		seesBoth bool
+	}{
+		{"administrator", 1001, true, true},
+		{"regular user", 1002, true, false},
+		{"disabled administrator", 1003, true, false},
+		{"super administrator", 1004, true, true},
+		{"guest", 0, false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+			if test.userID > 0 {
+				ctx.Set("id", test.userID)
+			}
+			GetPricing(ctx)
+			require.Equal(t, http.StatusOK, recorder.Code)
+			var payload struct {
+				Data         []model.Pricing   `json:"data"`
+				UsableGroups map[string]string `json:"usable_group"`
+			}
+			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &payload))
+			models := pricingByModelName(payload.Data)
+			_, seesOwn := models["visibility-own-model"]
+			_, seesOther := models["visibility-other-model"]
+			_, seesOtherGroup := payload.UsableGroups[otherGroup]
+			assert.Equal(t, test.seesOwn, seesOwn)
+			assert.Equal(t, test.seesBoth, seesOther)
+			assert.Equal(t, test.seesBoth, seesOtherGroup)
+		})
+	}
+}
+
 func TestPricingCatalogAndEffectiveRateLimits(t *testing.T) {
 	database := setupModelListControllerTestDB(t)
 	require.NoError(t, database.AutoMigrate(&model.UserRateLimit{}))

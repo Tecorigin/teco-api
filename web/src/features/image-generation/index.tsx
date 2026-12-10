@@ -478,7 +478,7 @@ export function ImageGenerationPlayground() {
     <ScrollArea className='min-h-0 flex-1'>
       <div className='mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 md:p-6'>
         <div>
-          <h1 className='text-2xl font-semibold tracking-tight'>{t('Text-to-Image')}</h1>
+          <h1 className='text-2xl font-semibold tracking-tight'>{t('Image Generation')}</h1>
           <p className='text-muted-foreground mt-1 text-sm'>
             {t('Generate images from prompts with model parameters')}
           </p>

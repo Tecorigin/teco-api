@@ -73,17 +73,16 @@ func GetPricingRateLimits(c *gin.Context) {
 
 func GetPricing(c *gin.Context) {
 	pricing := model.GetPricing()
-	userId, exists := c.Get("id")
-	usableGroup := map[string]string{}
-	groupRatio := map[string]float64{}
-	for s, f := range ratio_setting.GetGroupRatioCopy() {
-		groupRatio[s] = f
-	}
+	userID := c.GetInt("id")
+	groupRatio := ratio_setting.GetGroupRatioCopy()
 	var group string
-	if exists {
-		user, err := model.GetUserCache(userId.(int))
+	var showAllGroups bool
+	if userID > 0 {
+		user, err := model.GetUserCache(userID)
 		if err == nil {
 			group = user.Group
+			showAllGroups = user.Status == common.UserStatusEnabled &&
+				(user.Role == common.RoleAdminUser || user.Role == common.RoleRootUser)
 			for g := range groupRatio {
 				ratio, ok := ratio_setting.GetGroupGroupRatio(group, g)
 				if ok {
@@ -93,12 +92,24 @@ func GetPricing(c *gin.Context) {
 		}
 	}
 
-	usableGroup = service.GetUserUsableGroups(group)
-	pricing = filterPricingByUsableGroups(pricing, usableGroup)
-	// check groupRatio contains usableGroup
-	for group := range ratio_setting.GetGroupRatioCopy() {
-		if _, ok := usableGroup[group]; !ok {
-			delete(groupRatio, group)
+	usableGroup := service.GetUserUsableGroups(group)
+	if showAllGroups {
+		for _, item := range pricing {
+			for _, modelGroup := range item.EnableGroup {
+				if modelGroup == "all" {
+					continue
+				}
+				if _, ok := usableGroup[modelGroup]; !ok {
+					usableGroup[modelGroup] = modelGroup
+				}
+			}
+		}
+	} else {
+		pricing = filterPricingByUsableGroups(pricing, usableGroup)
+		for modelGroup := range groupRatio {
+			if _, ok := usableGroup[modelGroup]; !ok {
+				delete(groupRatio, modelGroup)
+			}
 		}
 	}
 

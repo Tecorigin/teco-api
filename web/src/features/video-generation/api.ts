@@ -1,5 +1,6 @@
-import { api } from '@/lib/api'
 import { parseModelTags } from '@/features/models/lib/model-utils'
+import { api } from '@/lib/api'
+
 import type {
   ModelOption,
   VideoGenerationTaskQueryResponse,
@@ -16,7 +17,9 @@ async function getAllModels() {
   return items as Array<{ model_name: string; tags?: string }>
 }
 
-export async function getUserModels(includeAll = false): Promise<ModelOption[]> {
+export async function getUserModels(
+  includeAll = false
+): Promise<ModelOption[]> {
   const [userModelsRes, modelsRes] = await Promise.all([
     api.get('/api/user/models'),
     includeAll ? Promise.resolve([]) : getAllModels(),
@@ -30,12 +33,15 @@ export async function getUserModels(includeAll = false): Promise<ModelOption[]> 
   }
 
   if (includeAll) {
-    return userModels.data.map((model: string) => ({ label: model, value: model }))
+    return userModels.data.map((model: string) => ({
+      label: model,
+      value: model,
+    }))
   }
 
   const videoModelSet = new Set(
     modelItems
-      .filter((item) => parseModelTags(item.tags).includes('文生视频'))
+      .filter((item) => parseModelTags(item.tags).includes('Video Generation'))
       .map((item) => item.model_name)
   )
 
@@ -47,12 +53,65 @@ export async function getUserModels(includeAll = false): Promise<ModelOption[]> 
     }))
 }
 
+export async function uploadVideoReference(
+  file: File,
+  kind: 'image' | 'video'
+): Promise<string> {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await api.post<{
+    success: boolean
+    data?: { download_url: string }
+  }>(`/api/video/reference-${kind}`, form, { skipErrorHandler: true })
+  const url = response.data.data?.download_url
+  if (!response.data.success || !url) throw new Error('Image upload failed')
+  return url
+}
+
+export function isMiniMaxH3Model(model: string): boolean {
+  return /^minimax-h3(?:-|$)/i.test(model.trim())
+}
+
 export async function generateVideos(
   payload: VideoGenerationRequest
 ): Promise<VideoGenerationResponse> {
-  const res = await api.post('/pg/videos/generations', payload, {
-    skipErrorHandler: true,
-  } as Record<string, unknown>)
+  const isH3 = isMiniMaxH3Model(payload.model)
+  const { references = [], h3Resolution, h3Ratio, ...request } = payload
+  const images = references
+    .filter(({ kind }) => kind === 'image')
+    .map(({ url }) => url)
+  const content = [
+    { type: 'text', text: payload.prompt },
+    ...references.map(({ kind, url }) => ({
+      type: `${kind}_url`,
+      [`${kind}_url`]: { url },
+      role: `reference_${kind}`,
+    })),
+  ]
+  const hasAudioOrVideo = images.length !== references.length
+  const body = isH3
+    ? {
+        model: payload.model,
+        duration: payload.seconds,
+        resolution: h3Resolution,
+        ratio: h3Ratio,
+        content,
+      }
+    : {
+        ...request,
+        ...(hasAudioOrVideo ? { content } : {}),
+        ...(!hasAudioOrVideo && images.length === 1
+          ? { image: images[0] }
+          : {}),
+        ...(!hasAudioOrVideo && images.length > 1 ? { images } : {}),
+      }
+  const res = await api.post(
+    isH3 ? '/pg/videos/minimax' : '/pg/videos/generations',
+    body,
+    {
+      skipErrorHandler: true,
+    } as Record<string, unknown>
+  )
   return res.data
 }
 

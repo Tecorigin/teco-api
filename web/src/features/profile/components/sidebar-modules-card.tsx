@@ -67,12 +67,12 @@ export function SidebarModulesCard() {
         },
         {
           key: 'image_generation',
-          title: t('Text-to-Image'),
+          title: t('Image Generation'),
           description: t('Generate images with prompts and parameters'),
         },
         {
           key: 'video_generation',
-          title: t('Text-to-Video'),
+          title: t('Video Generation'),
           description: t('Generate videos with prompts and parameters'),
         },
         {

@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 interface TagInputProps {
   value: string[]
   onChange: (tags: string[]) => void
+  formatLabel?: (tag: string) => string
   placeholder?: string
   className?: string
   disabled?: boolean
@@ -35,6 +36,7 @@ interface TagInputProps {
 export function TagInput({
   value = [],
   onChange,
+  formatLabel,
   placeholder,
   className,
   disabled = false,
@@ -81,7 +83,7 @@ export function TagInput({
     >
       {value.map((tag) => (
         <Badge key={tag} variant='secondary' className='gap-1 pr-1'>
-          {tag}
+          {formatLabel?.(tag) ?? tag}
           {!disabled && (
             <Button
               type='button'

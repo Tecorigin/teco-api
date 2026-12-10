@@ -93,11 +93,11 @@ export function SidebarModulesSection({
         description: t('Experiment with prompts and models in real time.'),
       },
       image_generation: {
-        title: t('Text-to-Image'),
+        title: t('Image Generation'),
         description: t('Generate images from prompts with tunable parameters.'),
       },
       video_generation: {
-        title: t('Text-to-Video'),
+        title: t('Video Generation'),
         description: t('Generate videos from prompts with tunable parameters.'),
       },
       speech_recognition: {

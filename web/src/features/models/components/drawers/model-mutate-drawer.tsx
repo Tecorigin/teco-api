@@ -93,7 +93,13 @@ import {
   ENDPOINT_TEMPLATES,
   getEndpointTemplateLabel,
 } from '../../constants'
-import { modelsQueryKeys, vendorsQueryKeys, parseModelTags } from '../../lib'
+import {
+  formatTagsString,
+  getModelTagLabel,
+  modelsQueryKeys,
+  vendorsQueryKeys,
+  parseModelTags,
+} from '../../lib'
 import type { Model, ModelModality } from '../../types'
 
 // Extended schema for ratio configuration (internal form state only)
@@ -136,10 +142,10 @@ type PricingMode = 'per-token' | 'per-request'
 type PricingSubMode = 'ratio' | 'price'
 
 const TAG_QUICK_ACTIONS = [
-  { tag: '文生图', input: 'text', output: 'image' },
-  { tag: '文生视频', input: 'text', output: 'video' },
-  { tag: '语音识别', input: 'audio', output: 'text' },
-  { tag: '语音合成', input: 'text', output: 'audio' },
+  { tag: 'Image Generation', input: 'text', output: 'image' },
+  { tag: 'Video Generation', input: 'text', output: 'video' },
+  { tag: 'Speech Recognition', input: 'audio', output: 'text' },
+  { tag: 'Speech Synthesis', input: 'text', output: 'audio' },
 ] as const
 
 const CATALOG_DEFAULTS = {
@@ -338,7 +344,7 @@ export function ModelMutateDrawer({
   const handleTagsChange = useCallback(
     (tags: string[]) => {
       const currentTags = form.getValues('tags') || []
-      const nextTags = [...new Set(tags)]
+      const nextTags = parseModelTags(tags.join(','))
       const addedPresets = TAG_QUICK_ACTIONS.filter(
         (preset) =>
           nextTags.includes(preset.tag) && !currentTags.includes(preset.tag)
@@ -540,7 +546,7 @@ export function ModelMutateDrawer({
         const submitData = {
           ...values,
           id: isEditing ? currentModelId : undefined,
-          tags: Array.isArray(values.tags) ? values.tags.join(',') : '',
+          tags: Array.isArray(values.tags) ? formatTagsString(values.tags) : '',
           status: values.status ? 1 : 0,
           sync_official: values.sync_official ? 1 : 0,
         }
@@ -1022,6 +1028,7 @@ export function ModelMutateDrawer({
                       <TagInput
                         value={field.value || []}
                         onChange={handleTagsChange}
+                        formatLabel={(tag) => getModelTagLabel(tag, t)}
                         placeholder={t('Add tags...')}
                       />
                     </FormControl>
@@ -1039,7 +1046,7 @@ export function ModelMutateDrawer({
                             ])
                           }
                         >
-                          {preset.tag}
+                          {getModelTagLabel(preset.tag, t)}
                         </Button>
                       ))}
                     </div>

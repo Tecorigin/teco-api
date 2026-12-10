@@ -449,6 +449,41 @@ for (const [key, values] of Object.entries(rateLimitScopeLabels)) {
     }
 }
 let selectedKeys = process.argv.includes('--model-catalog') ? new Set(Object.keys(catalogLabels)) : null
+if (process.argv.includes('--minimax-video-v2')) {
+    const key = 'MiniMax Video V2 (/v2/video_generation)'
+    const labels = { en: key, zh: 'MiniMax 视频 V2', 'zh-TW': 'MiniMax 影片 V2', fr: 'MiniMax Vidéo V2', ja: 'MiniMax 動画 V2', ru: 'MiniMax Видео V2', vi: 'MiniMax Video V2' }
+    for (const [locale, label] of Object.entries(labels)) {
+        newKeys[locale][key] = locale === 'en' ? label : `${label} (/v2/video_generation)`
+    }
+    selectedKeys = new Set([key])
+}
+if (process.argv.includes('--generation-labels')) {
+    newKeys.zh['Image Generation'] = '图像生成'
+    selectedKeys = new Set(['Image Generation'])
+}
+if (process.argv.includes('--video-reference-image')) {
+    const labels = {
+    'Temporary download URL': ['Temporary download URL', '临时下载链接', 'Lien de téléchargement temporaire', '一時ダウンロードURL', 'Временная ссылка для скачивания', 'Liên kết tải xuống tạm thời', '臨時下載連結'],
+    'Set API_KEY to one of your existing gateway API keys.': ['Set API_KEY to one of your existing gateway <keysLink>API keys</keysLink>.', '将 API_KEY 设为你已有的网关 <keysLink>API 密钥</keysLink>。', 'Définissez API_KEY sur une de vos <keysLink>clés API</keysLink> de la passerelle.', 'API_KEY に既存のゲートウェイ <keysLink>API キー</keysLink>を設定してください。', 'Укажите в API_KEY один из своих <keysLink>ключей API</keysLink> шлюза.', 'Đặt API_KEY thành một <keysLink>khóa API</keysLink> cổng hiện có của bạn.', '將 API_KEY 設為你現有的閘道 <keysLink>API 金鑰</keysLink>。'],
+    'File upload failed': ['File upload failed', '文件上传失败', 'Échec de l’envoi du fichier', 'ファイルのアップロードに失敗しました', 'Не удалось загрузить файл', 'Tải tệp lên thất bại', '檔案上傳失敗'],
+        'Video Generation': ['Video Generation', '视频生成', 'Génération de vidéos', '動画生成', 'Генерация видео', 'Tạo video', '影片生成'],
+        'Reference image': ['Reference image', '参考图', 'Image de référence', '参照画像', 'Исходное изображение', 'Ảnh tham chiếu', '參考圖片'],
+        'Reference media': ['Reference media', '参考素材', 'Médias de référence', '参照素材', 'Референсы', 'Tư liệu tham chiếu', '參考素材'],
+        'Reference file format or size is not supported': ['Reference file format or size is not supported', '不支持此参考文件的格式或大小', 'Format ou taille du fichier de référence non pris en charge', '参照ファイルの形式またはサイズに対応していません', 'Формат или размер файла не поддерживается', 'Định dạng hoặc kích thước tệp không được hỗ trợ', '不支援此參考檔案的格式或大小'],
+        'Up to 3 reference videos and 3 reference audio files': ['Up to 3 reference videos and 3 reference audio files', '参考视频和参考音频各最多 3 个', '3 vidéos et 3 fichiers audio de référence au maximum', '参照動画と参照音声はそれぞれ3件まで', 'До 3 видео и 3 аудиофайлов', 'Tối đa 3 video và 3 tệp âm thanh tham chiếu', '參考影片和參考音訊各最多 3 個'],
+        'Reference file upload failed': ['Reference file upload failed', '参考文件上传失败', 'Échec de l’envoi du fichier de référence', '参照ファイルのアップロードに失敗しました', 'Не удалось загрузить файл', 'Không thể tải lên tệp tham chiếu', '參考檔案上傳失敗'],
+        'This model only accepts reference images': ['This model only accepts reference images', '此模型仅接受参考图', 'Ce modèle accepte uniquement des images de référence', 'このモデルは参照画像のみ対応しています', 'Модель принимает только изображения', 'Mô hình này chỉ nhận ảnh tham chiếu', '此模型僅接受參考圖片'],
+        'Reference image limit: {{limit}}': ['Reference image limit: {{limit}}', '参考图上限：{{limit}} 张', 'Limite d’images de référence : {{limit}}', '参照画像の上限：{{limit}}枚', 'Лимит изображений: {{limit}}', 'Giới hạn ảnh tham chiếu: {{limit}}', '參考圖片上限：{{limit}} 張'],
+        'Image upload failed': ['Image upload failed', '图片上传失败', 'Échec de l’envoi de l’image', '画像のアップロードに失敗しました', 'Не удалось загрузить изображение', 'Tải ảnh lên thất bại', '圖片上傳失敗'],
+        'Choose a JPEG, PNG or WebP image up to 10 MB': ['Choose a JPEG, PNG or WebP image up to 10 MB', '请选择不超过 10 MB 的 JPEG、PNG 或 WebP 图片', 'Choisissez une image JPEG, PNG ou WebP de 10 Mo maximum', '10 MB 以下の JPEG、PNG、WebP 画像を選択してください', 'Выберите изображение JPEG, PNG или WebP размером до 10 МБ', 'Chọn ảnh JPEG, PNG hoặc WebP tối đa 10 MB', '請選擇不超過 10 MB 的 JPEG、PNG 或 WebP 圖片'],
+        'Aspect Ratio': ['Aspect Ratio', '宽高比', 'Format d’image', 'アスペクト比', 'Соотношение сторон', 'Tỷ lệ khung hình', '長寬比'],
+    }
+    const locales = ['en', 'zh', 'fr', 'ja', 'ru', 'vi', 'zh-TW']
+    for (const [key, values] of Object.entries(labels)) {
+        for (const [index, locale] of locales.entries()) newKeys[locale][key] = values[index]
+    }
+    selectedKeys = new Set(Object.keys(labels))
+}
 if (process.argv.includes('--model-filing')) {
     selectedKeys = new Set(Object.keys(filingLabels))
 }

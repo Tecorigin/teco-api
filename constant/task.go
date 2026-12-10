@@ -4,6 +4,7 @@ type TaskPlatform string
 
 const (
 	TaskPlatformSuno       TaskPlatform = "suno"
+	TaskPlatformMiniMaxV2  TaskPlatform = "minimax-v2"
 	TaskPlatformMidjourney              = "mj"
 )
 

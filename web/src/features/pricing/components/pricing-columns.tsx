@@ -26,6 +26,7 @@ import {
 } from '@/components/data-table'
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge } from '@/components/status-badge'
+import { getModelTagLabel } from '@/features/models/lib/model-utils'
 import { getLobeIcon } from '@/lib/lobe-icon'
 
 import { DEFAULT_TOKEN_UNIT, QUOTA_TYPE_VALUES } from '../constants'
@@ -361,7 +362,7 @@ export function usePricingColumns(
             items={tags.map((tag) => (
               <StatusBadge
                 key={tag}
-                label={tag}
+                label={getModelTagLabel(tag, t)}
                 autoColor={tag}
                 size='sm'
                 copyable={false}

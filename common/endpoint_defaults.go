@@ -26,6 +26,7 @@ var defaultEndpointInfoMap = map[constant.EndpointType]EndpointInfo{
 	constant.EndpointTypeImageGeneration:       {Path: "/v1/images/generations", Method: "POST"},
 	constant.EndpointTypeEmbeddings:            {Path: "/v1/embeddings", Method: "POST"},
 	constant.EndpointTypeOpenAIVideo:           {Path: "/v1/videos/generations", Method: "POST"},
+	constant.EndpointTypeMiniMaxVideoV2:        {Path: "/v2/video_generation", Method: "POST"},
 	constant.EndpointTypeOpenAISpeech:          {Path: "/v1/audio/speech", Method: "POST"},
 }
 

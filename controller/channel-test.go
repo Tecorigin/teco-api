@@ -32,6 +32,7 @@ import (
 
 	"github.com/samber/lo"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 
 	"github.com/gin-gonic/gin"
 )
@@ -46,6 +47,10 @@ func normalizeChannelTestEndpoint(channel *model.Channel, modelName, endpointTyp
 	normalized := strings.TrimSpace(endpointType)
 	if normalized != "" {
 		return normalized
+	}
+	modelID := strings.ToLower(strings.TrimSpace(modelName))
+	if channel != nil && channel.Type == constant.ChannelTypeOpenAI && (modelID == "minimax-h3" || strings.HasPrefix(modelID, "minimax-h3-")) {
+		return string(constant.EndpointTypeMiniMaxVideoV2)
 	}
 	if strings.HasSuffix(modelName, ratio_setting.CompactModelSuffix) {
 		return string(constant.EndpointTypeOpenAIResponseCompact)
@@ -181,6 +186,16 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			localErr:    newAPIError,
 			newAPIError: newAPIError,
 		}
+	}
+
+	if endpointType == string(constant.EndpointTypeMiniMaxVideoV2) {
+		info, err := relaycommon.GenRelayInfo(c, types.RelayFormatTask, nil, nil)
+		if err != nil {
+			return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeGenRelayInfoFailed)}
+		}
+		info.IsChannelTest = true
+		info.InitChannelMeta(c)
+		return testMiniMaxVideoV2(c, info)
 	}
 
 	// Determine relay format based on endpoint type or request path
@@ -786,7 +801,66 @@ func detectErrorMessageFromJSONBytes(jsonBytes []byte) string {
 	return message
 }
 
-// channelTestVideoRequest is used only for channel test payload generation.
+func testMiniMaxVideoV2(c *gin.Context, info *relaycommon.RelayInfo) testResult {
+	if info.ChannelType != constant.ChannelTypeOpenAI {
+		return testResult{context: c, localErr: errors.New("MiniMax video v2 requires an OpenAI channel")}
+	}
+	payload := []byte(`{"model":"MiniMax-H3","content":[{"type":"text","text":"\u4e00\u4e2a\u7537\u5b69\u5728\u6d77\u8fb9\u6253\u7bee\u7403\uff0c\u5915\u9633\u897f\u4e0b\uff0c\u955c\u5934\u7f13\u6162\u63a8\u8fdb"}],"resolution":"480P","duration":4,"ratio":"16:9"}`)
+	if err := helper.ModelMappedHelper(c, info, nil); err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeChannelModelMappedError)}
+	}
+	if info.IsModelMapped {
+		var err error
+		payload, err = sjson.SetBytes(payload, "model", info.UpstreamModelName)
+		if err != nil {
+			return testResult{context: c, localErr: err}
+		}
+	}
+	if len(info.ParamOverride) > 0 {
+		var err error
+		payload, err = relaycommon.ApplyParamOverrideWithRelayInfo(payload, info)
+		if err != nil {
+			return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeChannelParamOverrideInvalid)}
+		}
+	}
+	adaptor := relay.GetTaskAdaptor(constant.TaskPlatformMiniMaxV2)
+	adaptor.Init(info)
+	upstreamURL, err := adaptor.BuildRequestURL(info)
+	if err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeDoRequestFailed)}
+	}
+	common.SysLog(fmt.Sprintf("MiniMax Video V2 channel test: channel_id=%d upstream_request_url=%q upstream_request_body=%s", info.ChannelId, upstreamURL, payload))
+	resp, err := adaptor.DoRequest(c, info, bytes.NewReader(payload))
+	if err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeDoRequestFailed)}
+	}
+	if resp.Request != nil && resp.Request.URL != nil {
+		upstreamURL = resp.Request.URL.String()
+	}
+	responseBody, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	common.SysLog(fmt.Sprintf("MiniMax Video V2 channel test: channel_id=%d upstream_response_url=%q upstream_status=%d upstream_response_body=%s", info.ChannelId, upstreamURL, resp.StatusCode, responseBody))
+	if err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeReadResponseBodyFailed)}
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(responseBody))
+	if resp.StatusCode != http.StatusOK {
+		upstreamErr := service.RelayErrorHandler(c.Request.Context(), resp, true)
+		if resp.StatusCode == http.StatusBadRequest && strings.Contains(upstreamErr.Error(), "need the t2va weights") && strings.Contains(upstreamErr.Error(), "serves ref2va") {
+			return testResult{
+				context:     c,
+				localErr:    fmt.Errorf("MiniMax Video V2 request for model %q requires text-to-video (t2va), but the configured upstream serves reference-to-video (ref2va): %w", gjson.GetBytes(payload, "model").String(), upstreamErr),
+				newAPIError: upstreamErr,
+			}
+		}
+		return testResult{context: c, localErr: upstreamErr, newAPIError: upstreamErr}
+	}
+	if _, _, taskErr := adaptor.DoResponse(c, resp, info); taskErr != nil {
+		return testResult{context: c, localErr: errors.New(taskErr.Message)}
+	}
+	return testResult{context: c}
+}
+
 type channelTestVideoRequest struct {
 	Model             string  `json:"model,omitempty"`
 	Prompt            string  `json:"prompt,omitempty"`

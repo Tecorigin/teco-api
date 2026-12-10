@@ -1,3 +1,4 @@
+import { parseModelTags } from '@/features/models/lib/model-utils'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -17,7 +18,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
-import { parseModelTags } from '@/features/models/lib/model-utils'
+
 import type {
   ImageGenerationRequest,
   ImageGenerationResponse,
@@ -33,7 +34,9 @@ async function getAllModels() {
   return items as Array<{ model_name: string; tags?: string }>
 }
 
-export async function getUserModels(includeAll = false): Promise<ModelOption[]> {
+export async function getUserModels(
+  includeAll = false
+): Promise<ModelOption[]> {
   const [userModelsRes, modelsRes] = await Promise.all([
     api.get('/api/user/models'),
     includeAll ? Promise.resolve([]) : getAllModels(),
@@ -47,12 +50,15 @@ export async function getUserModels(includeAll = false): Promise<ModelOption[]> 
   }
 
   if (includeAll) {
-    return userModels.data.map((model: string) => ({ label: model, value: model }))
+    return userModels.data.map((model: string) => ({
+      label: model,
+      value: model,
+    }))
   }
 
   const imageModelSet = new Set(
     modelItems
-      .filter((item) => parseModelTags(item.tags).includes('文生图'))
+      .filter((item) => parseModelTags(item.tags).includes('Image Generation'))
       .map((item) => item.model_name)
   )
 

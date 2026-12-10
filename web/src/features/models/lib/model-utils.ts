@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type TFunction } from 'i18next'
+import type { TFunction } from 'i18next'
 
 import { formatTimestampToDate } from '@/lib/format'
 
@@ -65,17 +65,60 @@ export function formatRelativeTime(timestamp: number): string {
  */
 export function parseModelTags(tags: string | undefined): string[] {
   if (!tags) return []
-  return tags
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter(Boolean)
+  return [
+    ...new Set(
+      tags
+        .split(',')
+        .map((tag) => {
+          const trimmed = tag.trim()
+          const normalized = trimmed.toLowerCase().replaceAll(/[_\s-]+/g, ' ')
+          if (
+            normalized === 'image generation' ||
+            trimmed === '\u6587\u751f\u56fe' ||
+            trimmed === '\u56fe\u50cf\u751f\u6210'
+          ) {
+            return 'Image Generation'
+          }
+          if (
+            normalized === 'video generation' ||
+            trimmed === '\u6587\u751f\u89c6\u9891' ||
+            trimmed === '\u89c6\u9891\u751f\u6210'
+          ) {
+            return 'Video Generation'
+          }
+          if (
+            normalized === 'speech recognition' ||
+            trimmed === '\u8bed\u97f3\u8bc6\u522b'
+          ) {
+            return 'Speech Recognition'
+          }
+          if (
+            normalized === 'speech synthesis' ||
+            trimmed === '\u8bed\u97f3\u5408\u6210'
+          ) {
+            return 'Speech Synthesis'
+          }
+          return trimmed
+        })
+        .filter(Boolean)
+    ),
+  ]
+}
+
+export function getModelTagLabel(tag: string, t: TFunction): string {
+  const [normalizedTag] = parseModelTags(tag)
+  if (normalizedTag === 'Image Generation') return t('Image Generation')
+  if (normalizedTag === 'Video Generation') return t('Video Generation')
+  if (normalizedTag === 'Speech Recognition') return t('Speech Recognition')
+  if (normalizedTag === 'Speech Synthesis') return t('Speech Synthesis')
+  return tag
 }
 
 /**
  * Format tags array to string
  */
 export function formatTagsString(tags: string[]): string {
-  return tags.join(',')
+  return parseModelTags(tags.join(',')).join(',')
 }
 
 // ============================================================================

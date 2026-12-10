@@ -32,6 +32,12 @@ func SetVideoRouter(router *gin.Engine) {
 		videoV1Router.GET("/videos/:task_id", controller.RelayTaskFetch)
 	}
 
+	videoV2Router := router.Group("/v2")
+	videoV2Router.Use(middleware.RouteTag("relay"))
+	videoV2Router.Use(middleware.TokenAuth(), middleware.Distribute())
+	videoV2Router.POST("/video_generation", controller.RelayTask)
+	videoV2Router.GET("/query/video_generation/:task_id", controller.RelayTaskFetch)
+
 	klingV1Router := router.Group("/kling/v1")
 	klingV1Router.Use(middleware.RouteTag("relay"))
 	klingV1Router.Use(middleware.KlingRequestConvert(), middleware.TokenAuth(), middleware.Distribute())
