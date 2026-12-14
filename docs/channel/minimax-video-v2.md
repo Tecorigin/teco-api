@@ -45,7 +45,7 @@
 }
 ```
 
-体验页始终给参考素材标记 `reference_*`，单张图也不转为 `first_frame`。官方协议的 `first_frame`／`last_frame` 是另一种模式，不能与 `reference_*` 混用。
+体验页默认「全能参考」，素材标记为 `reference_*`，单张图也不转为 `first_frame`。「首尾帧」仅对 H3 开放，首帧和尾帧槽位分别发送 `first_frame` 和 `last_frame`，交换操作改变素材所属槽位；请求使用 `adaptive`，不混入全能参考素材。「视频编辑」和「视频延长」可在体验页选择，与「全能参考」共用素材、参数和提交接口，不发送额外的模式字段，也不调用独立编辑或延长接口。
 
 ### 任务 ID 与后台轮询
 
@@ -60,6 +60,10 @@
 ## 3. 临时文件上传与参考素材
 
 ### 上传代理与信任边界
+
+`UPLOAD_BASE_URL` 可配置以逗号分隔的节点列表，按配置顺序尝试，空项和重复地址忽略。连接错误、超时或上游 `5xx` 才尝试下一节点，每次重新构建请求体；`4xx` 和无效的成功响应不会触发重试。所有节点须使用配置的同一个 `UPLOAD_API_KEY`。上传接口始终原样返回 `download_url`。
+
+`TRANS_BASE_URL=true` 时，V2 适配器在序列化**发往模型的请求**前，仅改写 `content` 中 `image_url`、`video_url` 和 `audio_url` 的 `url`。链接的协议、主机和端口必须匹配 `TRANS_BASE_URL_FROM`，目标取 `UPLOAD_BASE_URL` 中第一个节点的协议和主机（含端口）；路径和查询参数不变。此功能假定上传节点共享存储，不检查目标节点健康状态。模型上游必须能访问改写后的链接。网页体验和原生 V2 API 共用此逻辑，其他来源、文本和 Base64 音频不受影响。
 
 三个入口共用 `forwardVideoReference`。后端从环境读取 `UPLOAD_BASE_URL` 和 `UPLOAD_API_KEY`（见 [`.env.example`](../../.env.example)），校验地址为 HTTP(S)，从 multipart 读取 `file` 并限制读取大小、嗅探文件类型，再用规范文件名和 MIME 类型重建 multipart。请求发送到配置地址的 `POST /api/upload`，通过 `X-Upload-Token` 传递服务端密钥；不转发浏览器或用户的网关令牌。HTTP 客户端超时 120 秒且不跟随重定向。
 

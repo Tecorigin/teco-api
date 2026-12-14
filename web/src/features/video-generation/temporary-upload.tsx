@@ -174,7 +174,7 @@ export function TemporaryUpload() {
                 {
                   success: true,
                   data: {
-                    download_url: 'https://example.com/d/signed',
+                    download_url: ' https://tecoapi.thuwayteczz.com/d/signed',
                     expires_at: 1796889600,
                   },
                 },

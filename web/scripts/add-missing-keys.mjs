@@ -461,6 +461,23 @@ if (process.argv.includes('--generation-labels')) {
     newKeys.zh['Image Generation'] = '图像生成'
     selectedKeys = new Set(['Image Generation'])
 }
+if (process.argv.includes('--video-generation-modes')) {
+    const labels = {
+        'Generation mode': ['Generation mode', '生成模式', 'Mode de génération', '生成モード', 'Режим генерации', 'Chế độ tạo', '生成模式'],
+        'Omni reference': ['Omni reference', '全能参考', 'Références multimodales', 'マルチモーダル参照', 'Мультимодальные референсы', 'Tham chiếu đa phương thức', '全能參考'],
+        'First and last frames': ['First and last frames', '首尾帧', 'Première et dernière images', '最初と最後のフレーム', 'Первый и последний кадры', 'Khung hình đầu và cuối', '首尾影格'],
+        'First frame': ['First frame', '首帧', 'Première image', '最初のフレーム', 'Первый кадр', 'Khung hình đầu', '首影格'],
+        'Last frame': ['Last frame', '尾帧', 'Dernière image', '最後のフレーム', 'Последний кадр', 'Khung hình cuối', '尾影格'],
+        'Swap frames': ['Swap frames', '交换首尾帧', 'Permuter les images', 'フレームを入れ替える', 'Поменять кадры местами', 'Đổi chỗ hai khung hình', '交換首尾影格'],
+        'Video editing': ['Video editing', '视频编辑', 'Montage vidéo', '動画編集', 'Редактирование видео', 'Chỉnh sửa video', '影片編輯'],
+        'Video extension': ['Video extension', '视频延长', 'Prolongation vidéo', '動画延長', 'Продление видео', 'Kéo dài video', '影片延長'],
+    }
+    const locales = ['en', 'zh', 'fr', 'ja', 'ru', 'vi', 'zh-TW']
+    for (const [key, values] of Object.entries(labels)) {
+        for (const [index, locale] of locales.entries()) newKeys[locale][key] = values[index]
+    }
+    selectedKeys = new Set(Object.keys(labels))
+}
 if (process.argv.includes('--video-reference-image')) {
     const labels = {
     'Temporary download URL': ['Temporary download URL', '临时下载链接', 'Lien de téléchargement temporaire', '一時ダウンロードURL', 'Временная ссылка для скачивания', 'Liên kết tải xuống tạm thời', '臨時下載連結'],

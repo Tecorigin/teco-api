@@ -62,6 +62,44 @@ func TestMiniMaxV2PerSecondBilling(t *testing.T) {
 	}
 }
 
+func TestMiniMaxV2TranslatesOnlyConfiguredMediaOrigin(t *testing.T) {
+	t.Setenv("TRANS_BASE_URL_FROM", "https://files.example.com/")
+	t.Setenv("UPLOAD_BASE_URL", ", http://192.0.2.10:5000/, http://192.0.2.11:5000")
+	const content = `[
+		{"type":"text","text":"https://files.example.com/d/prompt"},
+		{"type":"image_url","image_url":{"url":"https://files.example.com/d/a%2Fb?sig=x%2By"},"role":"first_frame"},
+		{"type":"video_url","video_url":{"url":"https://files.example.com/d/video"}},
+		{"type":"audio_url","audio_url":{"url":"https://files.example.com/d/audio"}},
+		{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}},
+		{"type":"image_url","image_url":{"url":"https://files.example.com.other.test/d/image"}}
+	]`
+	adaptor := &V2TaskAdaptor{request: videoV2Request{Content: []byte(content)}}
+	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "MiniMax-H3"}}
+	for _, enabled := range []bool{true, false} {
+		if enabled {
+			t.Setenv("TRANS_BASE_URL", "true")
+		} else {
+			t.Setenv("TRANS_BASE_URL", "false")
+		}
+		body, err := adaptor.BuildRequestBody(nil, info)
+		require.NoError(t, err)
+		var request videoV2Request
+		require.NoError(t, common.DecodeJson(body, &request))
+		if enabled {
+			assert.JSONEq(t, `[
+				{"type":"text","text":"https://files.example.com/d/prompt"},
+				{"type":"image_url","image_url":{"url":"http://192.0.2.10:5000/d/a%2Fb?sig=x%2By"},"role":"first_frame"},
+				{"type":"video_url","video_url":{"url":"http://192.0.2.10:5000/d/video"}},
+				{"type":"audio_url","audio_url":{"url":"http://192.0.2.10:5000/d/audio"}},
+				{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}},
+				{"type":"image_url","image_url":{"url":"https://files.example.com.other.test/d/image"}}
+			]`, string(request.Content))
+		} else {
+			assert.JSONEq(t, content, string(request.Content))
+		}
+	}
+}
+
 func TestMiniMaxV2QueryCompatibility(t *testing.T) {
 	service.InitHttpClient()
 	for _, test := range []struct {

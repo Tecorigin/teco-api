@@ -76,13 +76,34 @@ export async function generateVideos(
   payload: VideoGenerationRequest
 ): Promise<VideoGenerationResponse> {
   const isH3 = isMiniMaxH3Model(payload.model)
-  const { references = [], h3Resolution, h3Ratio, ...request } = payload
+  const { references = [], frames, h3Resolution, h3Ratio, ...request } = payload
+  if (frames && (!isH3 || (!frames.first && !frames.last))) {
+    throw new Error('Invalid MiniMax H3 frame request')
+  }
   const images = references
     .filter(({ kind }) => kind === 'image')
     .map(({ url }) => url)
   const content = [
     { type: 'text', text: payload.prompt },
-    ...references.map(({ kind, url }) => ({
+    ...(frames?.first
+      ? [
+          {
+            type: 'image_url',
+            image_url: { url: frames.first },
+            role: 'first_frame',
+          },
+        ]
+      : []),
+    ...(frames?.last
+      ? [
+          {
+            type: 'image_url',
+            image_url: { url: frames.last },
+            role: 'last_frame',
+          },
+        ]
+      : []),
+    ...(frames ? [] : references).map(({ kind, url }) => ({
       type: `${kind}_url`,
       [`${kind}_url`]: { url },
       role: `reference_${kind}`,
@@ -94,7 +115,7 @@ export async function generateVideos(
         model: payload.model,
         duration: payload.seconds,
         resolution: h3Resolution,
-        ratio: h3Ratio,
+        ratio: frames ? 'adaptive' : h3Ratio,
         content,
       }
     : {

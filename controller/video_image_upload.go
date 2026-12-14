@@ -46,14 +46,14 @@ func uploadVideoReference(c *gin.Context, kind string) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
 }
 
-func forwardVideoReference(c *gin.Context, baseURL, key, kind string) (temporaryUpload, int, error) {
+func forwardVideoReference(c *gin.Context, baseURLs, key, kind string) (temporaryUpload, int, error) {
 	var result temporaryUpload
 	maxSize := maxVideoReferenceImageSize
 	if kind != "image" {
 		maxSize = maxVideoReferenceVideoSize
 	}
-	endpoint, err := url.Parse(strings.TrimSpace(baseURL))
-	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.User != nil || strings.TrimSpace(key) == "" {
+	endpoints, err := common.ParseUploadBaseURLs(baseURLs)
+	if err != nil || len(endpoints) == 0 || strings.TrimSpace(key) == "" {
 		return result, http.StatusServiceUnavailable, fmt.Errorf("file upload is not configured")
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, int64(maxSize+(64<<10)))
@@ -119,29 +119,43 @@ func forwardVideoReference(c *gin.Context, baseURL, key, kind string) (temporary
 	if err := writer.Close(); err != nil {
 		return result, http.StatusInternalServerError, fmt.Errorf("could not prepare file upload")
 	}
-	body := io.MultiReader(bytes.NewReader(envelope.Bytes()[:headerSize]), bytes.NewReader(media), bytes.NewReader(envelope.Bytes()[headerSize:]))
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, endpoint.JoinPath("api/upload").String(), body)
-	if err != nil {
-		return result, http.StatusServiceUnavailable, fmt.Errorf("file upload is not configured")
-	}
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.ContentLength = int64(envelope.Len() + len(media))
-	req.Header.Set("X-Upload-Token", key)
 	client := http.Client{Timeout: 120 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
-	if err != nil {
-		return result, http.StatusBadGateway, fmt.Errorf("file upload failed")
+	for _, endpoint := range endpoints {
+		if c.Request.Context().Err() != nil {
+			break
+		}
+		body := io.MultiReader(bytes.NewReader(envelope.Bytes()[:headerSize]), bytes.NewReader(media), bytes.NewReader(envelope.Bytes()[headerSize:]))
+		req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, endpoint.JoinPath("api/upload").String(), body)
+		if err != nil {
+			return result, http.StatusServiceUnavailable, fmt.Errorf("file upload is not configured")
+		}
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		req.ContentLength = int64(envelope.Len() + len(media))
+		req.Header.Set("X-Upload-Token", key)
+		resp, err := client.Do(req)
+		if err != nil {
+			continue
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			_ = resp.Body.Close()
+			if resp.StatusCode >= 500 && resp.StatusCode < 600 {
+				continue
+			}
+			if resp.StatusCode == http.StatusRequestEntityTooLarge {
+				return result, http.StatusRequestEntityTooLarge, fmt.Errorf("file exceeds the upload service limit")
+			}
+			return result, http.StatusBadGateway, fmt.Errorf("file upload failed")
+		}
+		err = common.DecodeJson(io.LimitReader(resp.Body, 64<<10), &result)
+		_ = resp.Body.Close()
+		if err != nil {
+			return result, http.StatusBadGateway, fmt.Errorf("file upload failed")
+		}
+		link, err := url.Parse(result.DownloadURL)
+		if err != nil || link.Hostname() == "" || (link.Scheme != "http" && link.Scheme != "https") || link.User != nil {
+			return result, http.StatusBadGateway, fmt.Errorf("file upload returned an invalid download URL")
+		}
+		return result, http.StatusOK, nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusRequestEntityTooLarge {
-		return result, http.StatusRequestEntityTooLarge, fmt.Errorf("file exceeds the upload service limit")
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 || common.DecodeJson(io.LimitReader(resp.Body, 64<<10), &result) != nil {
-		return result, http.StatusBadGateway, fmt.Errorf("file upload failed")
-	}
-	link, err := url.Parse(result.DownloadURL)
-	if err != nil || link.Host == "" || (link.Scheme != "http" && link.Scheme != "https") || link.User != nil {
-		return result, http.StatusBadGateway, fmt.Errorf("file upload returned an invalid download URL")
-	}
-	return result, http.StatusOK, nil
+	return result, http.StatusBadGateway, fmt.Errorf("file upload failed")
 }

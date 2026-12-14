@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +21,8 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 type V2TaskAdaptor struct {
@@ -64,8 +68,36 @@ func (*V2TaskAdaptor) BuildRequestHeader(_ *gin.Context, req *http.Request, info
 }
 
 func (adaptor *V2TaskAdaptor) BuildRequestBody(_ *gin.Context, info *relaycommon.RelayInfo) (io.Reader, error) {
-	adaptor.request.Model = info.UpstreamModelName
-	payload, err := common.Marshal(adaptor.request)
+	request := adaptor.request
+	request.Model = info.UpstreamModelName
+	translate, _ := strconv.ParseBool(strings.TrimSpace(os.Getenv("TRANS_BASE_URL")))
+	if translate {
+		from, err := url.Parse(strings.TrimSpace(os.Getenv("TRANS_BASE_URL_FROM")))
+		if err == nil && from.Hostname() != "" && (from.Scheme == "http" || from.Scheme == "https") && from.User == nil && (from.Path == "" || from.Path == "/") && !from.ForceQuery && from.RawQuery == "" && from.Fragment == "" {
+			endpoints, err := common.ParseUploadBaseURLs(os.Getenv("UPLOAD_BASE_URL"))
+			if err != nil || len(endpoints) == 0 {
+				return nil, fmt.Errorf("invalid UPLOAD_BASE_URL for MiniMax V2 media URL translation")
+			}
+			for index, item := range gjson.ParseBytes(request.Content).Array() {
+				kind := item.Get("type").String()
+				switch kind {
+				case "image_url", "video_url", "audio_url":
+				default:
+					continue
+				}
+				link, err := url.Parse(item.Get(kind + ".url").String())
+				if err != nil || link.User != nil || link.Scheme != from.Scheme || !strings.EqualFold(link.Host, from.Host) {
+					continue
+				}
+				link.Scheme, link.Host = endpoints[0].Scheme, endpoints[0].Host
+				request.Content, err = sjson.SetBytes(request.Content, strconv.Itoa(index)+"."+kind+".url", link.String())
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	payload, err := common.Marshal(request)
 	if err != nil {
 		return nil, err
 	}

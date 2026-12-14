@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   AlertCircle,
   ArrowUp,
+  ArrowLeftRight,
   ChevronDown,
   Clock3,
   Copy,
@@ -263,7 +264,7 @@ function appendHistoryRecord(
       {
         id: `${Date.now()}-${request.model}`,
         createdAt: Date.now(),
-        request: { ...request, references: undefined },
+        request: { ...request, references: undefined, frames: undefined },
         videos: nextVideos,
       },
       ...state.history,
@@ -310,6 +311,25 @@ export function VideoGenerationPlayground() {
   const [activeTask, setActiveTask] = useState<ActiveVideoTask | null>(null)
   const [generatedNotice, setGeneratedNotice] = useState<string | null>(null)
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false)
+  const [mode, setMode] = useState<'reference' | 'frames' | 'edit' | 'extend'>(
+    'reference'
+  )
+  const selectedMode = !isH3 && mode === 'frames' ? 'reference' : mode
+  const frameMode = selectedMode === 'frames'
+  const modeLabels = {
+    reference: t('Omni reference'),
+    frames: t('First and last frames'),
+    edit: t('Video editing'),
+    extend: t('Video extension'),
+  }
+  const [frames, setFrames] = useState<
+    Partial<Record<'first' | 'last', { file: File; url: string }>>
+  >({})
+  const [framePreviews, setFramePreviews] = useState<
+    Partial<Record<'first' | 'last', string>>
+  >({})
+  const frameInput = useRef<HTMLInputElement>(null)
+  const frameSlot = useRef<'first' | 'last'>('first')
   const [referenceImages, setReferenceImages] = useState<
     {
       id: number
@@ -334,14 +354,17 @@ export function VideoGenerationPlayground() {
     ({ kind }) => kind === 'image'
   ).length
   const tooManyReferenceImages = imageCount > maxReferenceImages
-  const hasReferences = referenceImages.length > 0
+  const hasReferences = frameMode
+    ? Boolean(frames.first || frames.last)
+    : referenceImages.length > 0
   const canUseAdaptiveRatio =
     hasReferences && !/^minimax-h3-(?:lite|nc)$/i.test(model.trim())
   const defaultH3Ratio = canUseAdaptiveRatio ? 'adaptive' : '16:9'
-  const ratio =
+  const referenceRatio =
     h3Ratio && (h3Ratio !== 'adaptive' || canUseAdaptiveRatio)
       ? h3Ratio
       : defaultH3Ratio
+  const ratio = frameMode ? 'adaptive' : referenceRatio
   const defaultH3Resolution = isBaseH3 && !hasReferences ? '480P' : '768P'
   const resolution =
     h3Resolution && h3Resolutions.includes(h3Resolution)
@@ -358,18 +381,33 @@ export function VideoGenerationPlayground() {
   }, [referenceImages])
 
   useEffect(() => {
+    const first = frames.first && URL.createObjectURL(frames.first.file)
+    const last = frames.last && URL.createObjectURL(frames.last.file)
+    setFramePreviews({ first, last })
+    return () => {
+      if (first) URL.revokeObjectURL(first)
+      if (last) URL.revokeObjectURL(last)
+    }
+  }, [frames])
+
+  useEffect(() => {
     if (!referencePreview) return
     return () => URL.revokeObjectURL(referencePreview.src)
   }, [referencePreview])
 
-  const handleUploadImages = async (files: File[]) => {
+  const handleUploadImages = async (files: File[], slot?: 'first' | 'last') => {
     if (!files.length || isUploadingImage || isGenerating) return
     const selected = files.flatMap((file) => {
       const extension = file.name.split('.').at(-1)?.toLowerCase() ?? ''
       const format = Object.hasOwn(REFERENCE_FORMATS, extension)
         ? REFERENCE_FORMATS[extension as keyof typeof REFERENCE_FORMATS]
         : undefined
-      if (!format || !file.size || file.size > format[1] * 1024 * 1024) {
+      if (
+        !format ||
+        (slot && format[0] !== 'image') ||
+        !file.size ||
+        file.size > format[1] * 1024 * 1024
+      ) {
         return []
       }
       return [{ file, kind: format[0], mimeType: format[2] }]
@@ -378,7 +416,7 @@ export function VideoGenerationPlayground() {
       toast.error(t('Reference file format or size is not supported'))
       return
     }
-    const combined = [...referenceImages, ...selected]
+    const combined = slot ? selected : [...referenceImages, ...selected]
     if (
       combined.filter(({ kind }) => kind === 'image').length >
       maxReferenceImages
@@ -411,7 +449,12 @@ export function VideoGenerationPlayground() {
       const uploaded = results.flatMap((result) =>
         result.status === 'fulfilled' ? [result.value] : []
       )
-      setReferenceImages((previous) => [...previous, ...uploaded])
+      if (slot) {
+        const frame = uploaded[0]
+        if (frame) setFrames((previous) => ({ ...previous, [slot]: frame }))
+      } else {
+        setReferenceImages((previous) => [...previous, ...uploaded])
+      }
       if (uploaded.length < files.length) {
         toast.error(t('Reference file upload failed'))
       }
@@ -598,14 +641,18 @@ export function VideoGenerationPlayground() {
   }, [model, visibleModels])
 
   const normalizedPayload: VideoGenerationRequest | null = useMemo(() => {
-    if (!model || !prompt.trim()) {
+    if (!model || !prompt.trim() || (frameMode && !hasReferences)) {
       return null
     }
 
     return {
       model,
       prompt: prompt.trim(),
-      references: referenceImages.map(({ kind, url }) => ({ kind, url })),
+      ...(frameMode
+        ? { frames: { first: frames.first?.url, last: frames.last?.url } }
+        : {
+            references: referenceImages.map(({ kind, url }) => ({ kind, url })),
+          }),
       size: `${Math.min(MAX_VIDEO_WIDTH, Math.max(1, Math.floor(width)))}x${Math.min(MAX_VIDEO_HEIGHT, Math.max(1, Math.floor(height)))}`,
       seconds: duration,
       ...(isH3 ? { h3Resolution: resolution, h3Ratio: ratio } : {}),
@@ -619,6 +666,9 @@ export function VideoGenerationPlayground() {
   }, [
     duration,
     fps,
+    frameMode,
+    frames,
+    hasReferences,
     guidanceScale,
     guidanceScale2,
     ratio,
@@ -926,127 +976,219 @@ export function VideoGenerationPlayground() {
             {t('Video Generation')}
           </h1>
           <div className='border-primary/25 bg-card mx-auto w-full max-w-4xl rounded-lg border p-3 shadow-sm sm:p-4'>
-            <div className='flex items-start gap-3 sm:gap-4'>
-              <input
-                ref={imageInput}
-                type='file'
-                multiple
-                accept='.jpg,.jpeg,.png,.webp,.mp4,.mov,.wav,.mp3'
-                hidden
-                onChange={(event) => {
-                  const files = [...(event.currentTarget.files ?? [])]
-                  event.currentTarget.value = ''
-                  void handleUploadImages(files)
-                }}
-              />
-              <div className='relative shrink-0'>
-                <Button
-                  type='button'
-                  variant='outline'
-                  disabled={isUploadingImage || isGenerating}
-                  aria-busy={isUploadingImage}
-                  aria-label={t('Reference media')}
-                  title={t('Reference media')}
-                  onClick={() => imageInput.current?.click()}
-                  className='bg-muted/45 size-16 flex-col gap-1 overflow-hidden border-dashed p-0 text-xs sm:size-20'
-                >
-                  {isUploadingImage && <Loader2 className='animate-spin' />}
-                  {!isUploadingImage && (
-                    <>
-                      <FilePlus2 />
-                      <span className='hidden text-center whitespace-normal sm:block'>
-                        {t('Reference media')}
-                      </span>
-                    </>
-                  )}
-                </Button>
-              </div>
-              <Textarea
-                aria-label={t('Prompt')}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder={t('Text description of the desired video')}
-                rows={3}
-                className='min-w-0 resize-y border-0 bg-transparent px-1 shadow-none focus-visible:ring-0 dark:bg-transparent'
-              />
-            </div>
-
-            {referenceImages.length > 0 && (
-              <div className='mt-3 flex flex-wrap gap-2'>
-                {referenceImages.map((image, index) => {
-                  const number = referenceImages
-                    .slice(0, index + 1)
-                    .filter(({ kind }) => kind === image.kind).length
-                  const labels = {
-                    image: t('Image'),
-                    video: t('Video'),
-                    audio: t('Audio'),
-                  }
-                  const label = `${labels[image.kind]} ${number}`
-                  return (
-                    <div
-                      key={image.id}
-                      className='bg-muted relative size-16 rounded-md'
-                      title={`${label}: ${image.file.name}`}
-                    >
-                      <button
-                        type='button'
-                        className='focus-visible:ring-ring size-full cursor-pointer rounded-md focus-visible:ring-2 focus-visible:outline-none'
-                        aria-label={`${t('Preview')}: ${label}`}
-                        title={`${t('Preview')}: ${label}`}
-                        onClick={() => {
-                          setReferencePreviewFailed(false)
-                          setReferencePreview({
-                            kind: image.kind,
-                            label,
-                            filename: image.file.name,
-                            src: URL.createObjectURL(image.file),
-                          })
-                        }}
-                      >
-                        {image.kind === 'image' && previewImages[index] && (
-                          <span className='absolute inset-x-1 top-1 bottom-5'>
-                            <img
-                              src={previewImages[index]}
-                              alt={label}
-                              className='size-full object-contain'
-                            />
-                          </span>
+            <div className='flex flex-wrap items-start gap-2'>
+              {frameMode ? (
+                <div className='flex shrink-0 items-center gap-1'>
+                  <input
+                    ref={frameInput}
+                    type='file'
+                    accept='.jpg,.jpeg,.png,.webp'
+                    hidden
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0]
+                      event.currentTarget.value = ''
+                      if (file) {
+                        void handleUploadImages([file], frameSlot.current)
+                      }
+                    }}
+                  />
+                  {(['first', 'last'] as const).map((slot) => {
+                    const frame = frames[slot]
+                    const label =
+                      slot === 'first' ? t('First frame') : t('Last frame')
+                    return (
+                      <div key={slot} className='contents'>
+                        {slot === 'last' && (
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='icon-sm'
+                            title={t('Swap frames')}
+                            aria-label={t('Swap frames')}
+                            disabled={
+                              !hasReferences || isUploadingImage || isGenerating
+                            }
+                            onClick={() =>
+                              setFrames(({ first, last }) => ({
+                                first: last,
+                                last: first,
+                              }))
+                            }
+                          >
+                            <ArrowLeftRight />
+                          </Button>
                         )}
-                        {image.kind !== 'image' && (
-                          <div className='flex size-full items-center justify-center pb-3'>
-                            {image.kind === 'video' ? (
-                              <Film className='size-5' />
+                        <div className='relative size-14'>
+                          <Button
+                            type='button'
+                            variant='outline'
+                            aria-label={label}
+                            title={frame?.file.name ?? label}
+                            className='bg-muted/45 size-full flex-col gap-1 border-dashed p-1 text-xs'
+                            disabled={isUploadingImage || isGenerating}
+                            onClick={() => {
+                              if (frame) {
+                                setReferencePreviewFailed(false)
+                                setReferencePreview({
+                                  kind: 'image',
+                                  label,
+                                  filename: frame.file.name,
+                                  src: URL.createObjectURL(frame.file),
+                                })
+                              } else {
+                                frameSlot.current = slot
+                                frameInput.current?.click()
+                              }
+                            }}
+                          >
+                            {framePreviews[slot] ? (
+                              <img
+                                src={framePreviews[slot]}
+                                alt=''
+                                className='h-8 w-full object-contain'
+                              />
                             ) : (
-                              <Music2 className='size-5' />
+                              <FilePlus2 />
                             )}
-                          </div>
-                        )}
-                        <span className='bg-background/90 absolute inset-x-1 bottom-1 truncate rounded px-1 text-center text-xs tabular-nums'>
-                          {label}
-                        </span>
-                      </button>
-                      <Button
-                        type='button'
-                        size='icon'
-                        variant='secondary'
-                        disabled={isUploadingImage || isGenerating}
-                        aria-label={`${t('Remove attachment')}: ${label}`}
-                        title={t('Remove attachment')}
-                        onClick={() =>
-                          setReferenceImages((previous) =>
-                            previous.filter((item) => item !== image)
-                          )
-                        }
-                        className='absolute -end-1 -top-1 size-6 rounded-full'
+                            <span className='max-w-full truncate'>{label}</span>
+                          </Button>
+                          {frame && (
+                            <Button
+                              type='button'
+                              variant='secondary'
+                              size='icon'
+                              className='absolute -end-1 -top-1 size-6 rounded-full'
+                              aria-label={`${t('Remove attachment')}: ${label}`}
+                              disabled={isGenerating || isUploadingImage}
+                              onClick={() =>
+                                setFrames((previous) => ({
+                                  ...previous,
+                                  [slot]: undefined,
+                                }))
+                              }
+                            >
+                              <X />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <>
+                  <input
+                    ref={imageInput}
+                    type='file'
+                    multiple
+                    accept='.jpg,.jpeg,.png,.webp,.mp4,.mov,.wav,.mp3'
+                    hidden
+                    onChange={(event) => {
+                      const files = [...(event.currentTarget.files ?? [])]
+                      event.currentTarget.value = ''
+                      void handleUploadImages(files)
+                    }}
+                  />
+                  <div className='relative shrink-0'>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      disabled={isUploadingImage || isGenerating}
+                      aria-busy={isUploadingImage}
+                      aria-label={t('Reference media')}
+                      title={t('Reference media')}
+                      onClick={() => imageInput.current?.click()}
+                      className='bg-muted/45 h-14 min-w-18 flex-col gap-1 border-dashed px-2 py-1 text-xs'
+                    >
+                      {isUploadingImage && <Loader2 className='animate-spin' />}
+                      {!isUploadingImage && (
+                        <>
+                          <FilePlus2 />
+                          <span>{t('Reference media')}</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </>
+              )}
+
+              {!frameMode && referenceImages.length > 0 && (
+                <div className='contents'>
+                  {referenceImages.map((image, index) => {
+                    const number = referenceImages
+                      .slice(0, index + 1)
+                      .filter(({ kind }) => kind === image.kind).length
+                    const labels = {
+                      image: t('Image'),
+                      video: t('Video'),
+                      audio: t('Audio'),
+                    }
+                    const label = `${labels[image.kind]} ${number}`
+                    return (
+                      <div
+                        key={image.id}
+                        className='bg-muted relative size-14 rounded-md'
+                        title={`${label}: ${image.file.name}`}
                       >
-                        <X />
-                      </Button>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+                        <button
+                          type='button'
+                          className='focus-visible:ring-ring size-full cursor-pointer rounded-md focus-visible:ring-2 focus-visible:outline-none'
+                          aria-label={`${t('Preview')}: ${label}`}
+                          title={`${t('Preview')}: ${label}`}
+                          onClick={() => {
+                            setReferencePreviewFailed(false)
+                            setReferencePreview({
+                              kind: image.kind,
+                              label,
+                              filename: image.file.name,
+                              src: URL.createObjectURL(image.file),
+                            })
+                          }}
+                        >
+                          {image.kind === 'image' && previewImages[index] && (
+                            <span className='absolute inset-x-1 top-1 bottom-5'>
+                              <img
+                                src={previewImages[index]}
+                                alt={label}
+                                className='size-full object-contain'
+                              />
+                            </span>
+                          )}
+                          {image.kind !== 'image' && (
+                            <div className='flex size-full items-center justify-center pb-3'>
+                              {image.kind === 'video' ? (
+                                <Film className='size-5' />
+                              ) : (
+                                <Music2 className='size-5' />
+                              )}
+                            </div>
+                          )}
+                          <span className='bg-background/90 absolute inset-x-1 bottom-1 truncate rounded px-1 text-center text-xs tabular-nums'>
+                            {label}
+                          </span>
+                        </button>
+                        <Button
+                          type='button'
+                          size='icon'
+                          variant='secondary'
+                          disabled={isUploadingImage || isGenerating}
+                          aria-label={`${t('Remove attachment')}: ${label}`}
+                          title={t('Remove attachment')}
+                          onClick={() =>
+                            setReferenceImages((previous) =>
+                              previous.filter((item) => item !== image)
+                            )
+                          }
+                          className='absolute -end-1 -top-1 size-6 rounded-full'
+                        >
+                          <X />
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
             {tooManyReferenceImages && (
               <p className='text-destructive mt-2 text-xs'>
                 {t('Reference image limit: {{limit}}', {
@@ -1055,24 +1197,68 @@ export function VideoGenerationPlayground() {
               </p>
             )}
 
+            <Textarea
+              aria-label={t('Prompt')}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder={t('Text description of the desired video')}
+              rows={3}
+              className='mt-2 w-full min-w-0 resize-y border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent'
+            />
+
             <Collapsible
               open={showAdvancedSettings}
               onOpenChange={setShowAdvancedSettings}
             >
               <div className='mt-2 flex items-center justify-between gap-2'>
-                <CollapsibleTrigger
-                  render={<Button type='button' variant='ghost' size='sm' />}
-                  aria-label={t('Advanced settings')}
-                  title={t('Advanced settings')}
-                >
-                  <SlidersHorizontal />
-                  <span className='tabular-nums'>
-                    {isH3 ? resolution : `${width}×${height}`} · {duration}s
-                  </span>
-                  <ChevronDown
-                    className={`transition-transform ${showAdvancedSettings ? 'rotate-180' : ''}`}
-                  />
-                </CollapsibleTrigger>
+                <div className='flex min-w-0 flex-wrap items-center gap-1'>
+                  <Select
+                    value={selectedMode}
+                    onValueChange={(value) => {
+                      if (
+                        value === 'frames' ||
+                        value === 'reference' ||
+                        value === 'edit' ||
+                        value === 'extend'
+                      ) {
+                        setMode(value)
+                      }
+                    }}
+                    disabled={isGenerating || isUploadingImage}
+                  >
+                    <SelectTrigger
+                      aria-label={t('Generation mode')}
+                      className='h-8 max-w-full border-0 bg-transparent shadow-none'
+                    >
+                      <SelectValue>{modeLabels[selectedMode]}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value='reference'>
+                        {modeLabels.reference}
+                      </SelectItem>
+                      <SelectItem value='frames' disabled={!isH3}>
+                        {modeLabels.frames}
+                      </SelectItem>
+                      <SelectItem value='edit'>{modeLabels.edit}</SelectItem>
+                      <SelectItem value='extend'>
+                        {modeLabels.extend}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <CollapsibleTrigger
+                    render={<Button type='button' variant='ghost' size='sm' />}
+                    aria-label={t('Advanced settings')}
+                    title={t('Advanced settings')}
+                  >
+                    <SlidersHorizontal />
+                    <span className='tabular-nums'>
+                      {isH3 ? resolution : `${width}×${height}`} · {duration}s
+                    </span>
+                    <ChevronDown
+                      className={`transition-transform ${showAdvancedSettings ? 'rotate-180' : ''}`}
+                    />
+                  </CollapsibleTrigger>
+                </div>
                 <Button
                   type='button'
                   size='icon'
@@ -1123,6 +1309,7 @@ export function VideoGenerationPlayground() {
                       {t('Aspect Ratio')}
                       <Select
                         value={ratio}
+                        disabled={frameMode}
                         onValueChange={(value) => value && setH3Ratio(value)}
                       >
                         <SelectTrigger>
@@ -1136,7 +1323,9 @@ export function VideoGenerationPlayground() {
                             '4:3',
                             '3:4',
                             '1:1',
-                            ...(canUseAdaptiveRatio ? ['adaptive'] : []),
+                            ...(canUseAdaptiveRatio || frameMode
+                              ? ['adaptive']
+                              : []),
                           ].map((option) => (
                             <SelectItem key={option} value={option}>
                               {option === 'adaptive' ? t('Auto') : option}

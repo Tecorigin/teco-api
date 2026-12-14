@@ -14,6 +14,7 @@ export interface VideoGenerationRequest {
   model: string
   prompt: string
   references?: ReferenceMedia[]
+  frames?: { first?: string; last?: string }
   h3Resolution?: string
   h3Ratio?: string
   size: string
