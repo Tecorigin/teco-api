@@ -520,7 +520,7 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	case model.TaskStatusQueued:
 		task.Progress = taskcommon.ProgressQueued
 	case model.TaskStatusInProgress:
-		task.Progress = taskcommon.ProgressInProgress
+		// task.Progress = taskcommon.ProgressInProgress
 		if task.StartTime == 0 {
 			task.StartTime = now
 		}
