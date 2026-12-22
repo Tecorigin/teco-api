@@ -2,6 +2,7 @@ package controller
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/console_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -151,6 +153,40 @@ func UpdateOption(c *gin.Context) {
 		}
 	}
 	switch option.Key {
+	case operation_setting.MMseqsDailyFreeOption:
+		limit, err := strconv.Atoi(strings.TrimSpace(option.Value.(string)))
+		if err != nil || limit < 0 || limit > 1000000 {
+			common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+			return
+		}
+		option.Value = strconv.Itoa(limit)
+	case operation_setting.MMseqsFastExpressionOption, operation_setting.MMseqsStandardExpressionOption, operation_setting.MMseqsDeepExpressionOption:
+		expression := strings.TrimSpace(option.Value.(string))
+		if len(expression) > 4096 {
+			common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+			return
+		}
+		if expression != "" {
+			for _, metrics := range []billingexpr.TokenParams{
+				{SequenceCount: 1},
+				{SequenceCount: 2, ResidueCount: 125, TotalResidueCount: 250},
+				{SequenceCount: 16, ResidueCount: 4096, TotalResidueCount: 65536},
+			} {
+				cost, _, err := billingexpr.RunMMseqsExpr(expression, metrics, []int{int(metrics.ResidueCount)})
+				if err != nil || cost < 0 || math.IsNaN(cost) || math.IsInf(cost, 0) {
+					common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+					return
+				}
+			}
+		}
+		option.Value = expression
+	case operation_setting.MMseqsServicePriceOption, operation_setting.MMseqsFastPriceOption, operation_setting.MMseqsDeepPriceOption:
+		price, priceErr := strconv.ParseFloat(option.Value.(string), 64)
+		if priceErr != nil || math.IsNaN(price) || math.IsInf(price, 0) || price < 0 {
+			common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+			return
+		}
+		option.Value = strconv.FormatFloat(price, 'g', -1, 64)
 	case operation_setting.RequestRoutingOption:
 		routing, routingErr := operation_setting.ParseRequestRouting(option.Value.(string))
 		if routingErr != nil {

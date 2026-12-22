@@ -144,6 +144,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
 
       return result.data || DEFAULT_LOGS_DATA
     },
+    refetchOnReconnect: logCategory === 'drawing' ? undefined : false,
     placeholderData: (previousData, previousQuery) => {
       if (previousQuery?.queryKey[1] === logCategory) {
         return previousData
@@ -159,6 +160,9 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   const { table } = useDataTable({
     data: logs as Record<string, unknown>[],
     columns: columns as ColumnDef<Record<string, unknown>>[],
+    getRowId: logCategory === 'task'
+      ? (row, index) => String(row.task_id || row.id || index)
+      : undefined,
     columnFilters,
     columnVisibilityStorageKey: getColumnVisibilityStorageKey(
       logCategory,

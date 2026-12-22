@@ -22,6 +22,37 @@ type UserModelUsageCounter struct {
 	UpdatedAt    int64  `json:"updated_at" gorm:"bigint;autoUpdateTime:milli"`
 }
 
+func ReserveMMseqsDailyFree(userID, count, limit int, day int64) (int, error) {
+	if limit <= 0 {
+		return 0, nil
+	}
+	const counterName = "mmseqs_daily_free"
+	var reserved int
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		entry := UserModelUsageCounter{UserId: userID, ModelName: counterName, PeriodType: "daily", PeriodStart: day}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&entry).Error; err != nil {
+			return err
+		}
+		query := tx.Where("user_id = ? AND model_name = ? AND period_type = ? AND period_start = ?", userID, counterName, "daily", day)
+		entry = UserModelUsageCounter{}
+		if err := lockForUpdate(query).First(&entry).Error; err != nil {
+			return err
+		}
+		reserved = int(min(int64(count), max(0, int64(limit)-entry.RequestCount)))
+		if reserved == 0 {
+			return nil
+		}
+		return tx.Model(&entry).UpdateColumn("request_count", gorm.Expr("request_count + ?", reserved)).Error
+	})
+	return reserved, err
+}
+
+func ReleaseMMseqsDailyFree(userID, count int, day int64) error {
+	return DB.Model(&UserModelUsageCounter{}).
+		Where("user_id = ? AND model_name = ? AND period_type = ? AND period_start = ? AND request_count >= ?", userID, "mmseqs_daily_free", "daily", day, count).
+		UpdateColumn("request_count", gorm.Expr("request_count - ?", count)).Error
+}
+
 func GetUserModelUsageCounter(userId int, modelName, periodType string, periodStart int64) (*UserModelUsageStat, error) {
 	stat := &UserModelUsageStat{}
 	err := DB.Model(&UserModelUsageCounter{}).

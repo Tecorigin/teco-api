@@ -17,6 +17,13 @@ export interface VideoGenerationRequest {
   frames?: { first?: string; last?: string }
   h3Resolution?: string
   h3Ratio?: string
+  extra?: {
+    seed: number
+    steps: number
+    flow_shift: number
+    context_ir: boolean
+    lora: boolean
+  }
   size: string
   seconds: number
   response_format: 'url'

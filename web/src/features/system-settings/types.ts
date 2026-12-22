@@ -274,6 +274,13 @@ export type BillingSettings = {
   'billing_setting.billing_mode': string
   'billing_setting.billing_expr': string
   'tool_price_setting.prices': string
+  'service_price_setting.mmseqs_per_100_characters': number
+  'service_price_setting.mmseqs_fast_per_100_characters': number
+  'service_price_setting.mmseqs_deep_per_100_characters': number
+  'service_price_setting.mmseqs_fast_expression': string
+  'service_price_setting.mmseqs_standard_expression': string
+  'service_price_setting.mmseqs_deep_expression': string
+  'service_price_setting.mmseqs_daily_free_queries': number
   TopupGroupRatio: string
   GroupRatio: string
   GroupInputRatio: string

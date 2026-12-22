@@ -8,6 +8,7 @@ function stableStringify(obj) {
 
 const newKeys = {
     en: {
+    'MMseqs': 'MMseqs',
         'User SLA Analytics': 'User SLA Analytics',
         'No user SLA data available for the selected range.': 'No user SLA data available for the selected range.',
         'Request Routing': 'Request Routing',
@@ -61,6 +62,7 @@ const newKeys = {
         'No rate limits configured': 'No rate limits configured',
     },
     zh: {
+        'MMseqs': 'MMseqs',
         'User SLA Analytics': '用户 SLA 统计',
         'No user SLA data available for the selected range.': '所选时间范围内暂无用户 SLA 数据。',
         'Request Routing': '路由规则',
@@ -165,6 +167,7 @@ const newKeys = {
         'No rate limits configured': '尚未設定速率限制',
     },
     fr: {
+        'MMseqs': 'MMseqs',
         'User SLA Analytics': 'Statistiques SLA utilisateur',
         'No user SLA data available for the selected range.': 'Aucune donnée SLA utilisateur pour la période sélectionnée.',
         'Request Routing': 'Routage des requêtes',
@@ -218,6 +221,7 @@ const newKeys = {
         'No rate limits configured': 'Aucune limite configurée',
     },
     ja: {
+        'MMseqs': 'MMseqs',
         'User SLA Analytics': 'ユーザー SLA 統計',
         'No user SLA data available for the selected range.': '選択した期間のユーザー SLA データはありません。',
         'Request Routing': 'リクエストルーティング',
@@ -271,6 +275,7 @@ const newKeys = {
         'No rate limits configured': 'レート制限は未設定です',
     },
     ru: {
+        'MMseqs': 'MMseqs',
         'User SLA Analytics': 'SLA пользователей',
         'No user SLA data available for the selected range.': 'Нет данных SLA пользователей за выбранный период.',
         'Request Routing': 'Маршрутизация запросов',
@@ -324,6 +329,7 @@ const newKeys = {
         'No rate limits configured': 'Лимиты не настроены',
     },
     vi: {
+        'MMseqs': 'MMseqs',
         'User SLA Analytics': 'Thống kê SLA người dùng',
         'No user SLA data available for the selected range.': 'Không có dữ liệu SLA người dùng trong khoảng thời gian đã chọn.',
         'Request Routing': 'Định tuyến yêu cầu',
@@ -545,6 +551,22 @@ const groupTokenRatioLabels = {
         'Expected a JSON object of non-negative group coefficients': 'Cần một đối tượng JSON ánh xạ nhóm tới hệ số không âm',
     },
 }
+if (process.argv.includes('--service-pricing')) {
+    const labels = {
+        'Service Pricing': ['Service Pricing', '服务定价', 'Tarifs des services', 'サービス料金', 'Тарифы на услуги', 'Giá dịch vụ', '服務定價'],
+        'Daily free queries per user': ['Daily free queries per user', '每位用户每日免费查询次数', 'Requêtes gratuites par utilisateur et par jour', 'ユーザーごとの1日あたり無料クエリ数', 'Бесплатных запросов на пользователя в день', 'Lượt truy vấn miễn phí mỗi người dùng mỗi ngày', '每位使用者每日免費查詢次數'],
+        'Per-character': ['Per-character', '按字符', 'Par caractère', '文字単位', 'За символ', 'Theo ký tự', '按字元'],
+        'Per-residue': ['Per-residue', '按残基', 'Par résidu', '残基単位', 'За остаток', 'Theo gốc axit amin', '按殘基'],
+        'USD per 100 residues': ['USD per 100 residues', '美元 / 100 残基', 'USD pour 100 résidus', '100残基あたりのUSD', 'USD за 100 остатков', 'USD mỗi 100 gốc axit amin', '美元 / 100 殘基'],
+        'Input Characters': ['Input Characters', '输入字符数', 'Caractères saisis', '入力文字数', 'Входные символы', 'Số ký tự đầu vào', '輸入字元數'],
+        'USD per 100 characters': ['USD per 100 characters', '美元 / 100 字符', 'USD pour 100 caractères', '100文字あたりのUSD', 'USD за 100 символов', 'USD mỗi 100 ký tự', '美元 / 100 字元'],
+    }
+    const locales = ['en', 'zh', 'fr', 'ja', 'ru', 'vi', 'zh-TW']
+    for (const [key, values] of Object.entries(labels)) {
+        for (const [index, locale] of locales.entries()) newKeys[locale][key] = values[index]
+    }
+    selectedKeys = new Set(Object.keys(labels))
+}
 if (process.argv.includes('--group-token-ratios')) {
     for (const [locale, labels] of Object.entries(groupTokenRatioLabels)) {
         Object.assign(newKeys[locale], labels)
@@ -562,6 +584,40 @@ if (process.argv.includes('--pdf-page-tiers')) {
         ja: ['ヘッダー名', 'リクエストヘッダー（JSON）', 'PDF ページ単価', 'PDF ページ数', 'USD/PDF ページ', 'CNY/PDF ページ', 'PDF ページ数ヘッダーが重複しています', 'PDF ページ数は 0 から 10000 の整数で指定してください'],
         ru: ['Имя заголовка', 'Заголовки запроса (JSON)', 'Цена за страницу PDF', 'Страницы PDF', 'USD за страницу PDF', 'CNY за страницу PDF', 'Заголовок числа страниц PDF повторяется', 'Число страниц PDF должно быть целым от 0 до 10000'],
         vi: ['Tên tiêu đề', 'Tiêu đề yêu cầu (JSON)', 'Đơn giá mỗi trang PDF', 'Số trang PDF', 'USD mỗi trang PDF', 'CNY mỗi trang PDF', 'Tiêu đề số trang PDF bị trùng', 'Số trang PDF phải là số nguyên từ 0 đến 10000'],
+    }
+    for (const [locale, values] of Object.entries(labels)) {
+        Object.assign(newKeys[locale], Object.fromEntries(keys.map((key, index) => [key, values[index]])))
+    }
+    selectedKeys = new Set(keys)
+}
+
+if (process.argv.includes('--h3-extra')) {
+    const keys = ['Flow Shift', 'Context IR', 'LoRA']
+    const labels = {
+        en: keys,
+        zh: ['流偏移', '提示词增强', 'LoRA'],
+        'zh-TW': ['流偏移', '提示詞增強', 'LoRA'],
+        fr: ['Décalage du flux', 'IR contextuel', 'LoRA'],
+        ja: ['フローシフト', 'コンテキスト IR', 'LoRA'],
+        ru: ['Сдвиг потока', 'Контекстный IR', 'LoRA'],
+        vi: ['Độ dịch luồng', 'IR ngữ cảnh', 'LoRA'],
+    }
+    for (const [locale, values] of Object.entries(labels)) {
+        Object.assign(newKeys[locale], Object.fromEntries(keys.map((key, index) => [key, values[index]])))
+    }
+    selectedKeys = new Set(keys)
+}
+
+if (process.argv.includes('--mmseqs-pricing')) {
+    const keys = ['Billing scope', 'Total residues across all queries', 'Residues per query', 'Residue upper limit', 'Enter increasing residue limits and non-negative prices.']
+    const labels = {
+        en: keys,
+        zh: ['计费范围', '所有 q 的残基总数', '每个 q 的残基数', '残基数上限', '请按从小到大的顺序填写残基数上限，单价不能为负数。'],
+        'zh-TW': ['計費範圍', '所有 q 的殘基總數', '每個 q 的殘基數', '殘基數上限', '請依由小到大的順序輸入殘基數上限，單價不得為負數。'],
+        fr: ['Périmètre de facturation', 'Total des résidus de toutes les requêtes', 'Résidus par requête', 'Nombre maximal de résidus', 'Saisissez des seuils croissants et des prix positifs ou nuls.'],
+        ja: ['課金範囲', '全クエリの残基数合計', 'クエリごとの残基数', '残基数の上限', '残基数の上限を昇順で入力し、単価は 0 以上にしてください。'],
+        ru: ['Область тарификации', 'Общее число остатков по всем запросам', 'Число остатков на запрос', 'Верхний предел числа остатков', 'Укажите возрастающие пределы числа остатков и неотрицательные цены.'],
+        vi: ['Phạm vi tính phí', 'Tổng số gốc axit amin của mọi truy vấn', 'Số gốc axit amin mỗi truy vấn', 'Giới hạn số gốc axit amin', 'Nhập các giới hạn tăng dần và đơn giá không âm.'],
     }
     for (const [locale, values] of Object.entries(labels)) {
         Object.assign(newKeys[locale], Object.fromEntries(keys.map((key, index) => [key, values[index]])))
@@ -589,7 +645,7 @@ async function main() {
         }
 
         if (count > 0) {
-            if (!process.argv.includes('--group-token-ratios')) {
+            if (!process.argv.includes('--group-token-ratios') && !process.argv.includes('--h3-extra') && !process.argv.includes('--mmseqs-pricing')) {
                 json.translation = Object.fromEntries(
                     Object.entries(json.translation).sort(([a], [b]) => a.localeCompare(b))
                 )

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 )
 
 const RequestRoutingOption = "RequestRouting"
@@ -75,6 +76,12 @@ func ParseRequestRouting(raw string) (*RequestRouting, error) {
 	for ruleIndex := range config.Rules {
 		rule := &config.Rules[ruleIndex]
 		rule.Paths = []string{"/v1/chat/completions", "/v1/messages", "/v1/responses", "/pg/chat/completions"}
+		for _, name := range rule.Models {
+			if name == string(constant.TaskPlatformMMseqs) {
+				rule.Paths = append(rule.Paths, constant.MMseqsSubmitPath, constant.MMseqsPairPath)
+				break
+			}
+		}
 		if len(rule.Ranges) == 0 && rule.Threshold > 0 {
 			threshold := rule.Threshold
 			rule.Ranges = []RoutingRange{{MinTokens: 0, MaxTokens: &threshold, Instances: rule.ShortPool}, {MinTokens: threshold, Instances: rule.LongPool}}
@@ -92,7 +99,7 @@ func ParseRequestRouting(raw string) (*RequestRouting, error) {
 			groups = []string{"*"}
 		}
 		for _, path := range rule.Paths {
-			if path != "/v1/chat/completions" && path != "/v1/messages" && path != "/v1/responses" && path != "/pg/chat/completions" {
+			if path != "/v1/chat/completions" && path != "/v1/messages" && path != "/v1/responses" && path != "/pg/chat/completions" && !constant.IsMMseqsSubmitPath(path) {
 				return nil, fmt.Errorf("unsupported routing path: %s", path)
 			}
 			for _, group := range groups {

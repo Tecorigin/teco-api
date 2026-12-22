@@ -76,7 +76,10 @@ func runProgram(prog *vm.Program, usedVars map[string]bool, params TokenParams, 
 	}
 
 	env := map[string]interface{}{
-		"pdf_n": pdfPages,
+		"sequence_count":      params.SequenceCount,
+		"residue_count":       params.ResidueCount,
+		"total_residue_count": params.TotalResidueCount,
+		"pdf_n":               pdfPages,
 		"header_exists": func(key string) bool {
 			_, exists := headers[strings.ToLower(strings.TrimSpace(key))]
 			return exists

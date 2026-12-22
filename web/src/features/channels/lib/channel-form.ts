@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
+import { CHANNEL_TYPE_MMSEQS } from '../constants'
 
 import {
   CHANNEL_STATUS,
@@ -135,15 +136,9 @@ export const channelFormSchema = z
     base_url: z.string().optional(),
     key: z.string(),
     openai_organization: z.string().optional(),
-    models: z.string().min(1, ERROR_MESSAGES.REQUIRED_MODELS),
+    models: z.string(),
     group: z.array(z.string()).min(1, ERROR_MESSAGES.REQUIRED_GROUP),
-    model_mapping: z
-      .string()
-      .optional()
-      .refine(
-        isOptionalModelMapping,
-        'Model mapping must be a JSON object with string values'
-      ),
+    model_mapping: z.string().optional(),
     priority: z.number().optional(),
     weight: z.number().optional(),
     test_model: z.string().optional(),
@@ -211,7 +206,13 @@ export const channelFormSchema = z
     upstream_model_update_ignored_models: z.string().optional(),
   })
   .superRefine((data, ctx) => {
-    if ([3, 8, 36, 45].includes(data.type) && !data.base_url?.trim()) {
+    if (data.type !== CHANNEL_TYPE_MMSEQS && !data.models.length) {
+      addRequiredIssue(ctx, 'models', ERROR_MESSAGES.REQUIRED_MODELS)
+    }
+    if (data.type !== CHANNEL_TYPE_MMSEQS && !isOptionalModelMapping(data.model_mapping)) {
+      addRequiredIssue(ctx, 'model_mapping', 'Model mapping must be a JSON object with string values')
+    }
+    if ([3, 8, 36, 45, CHANNEL_TYPE_MMSEQS].includes(data.type) && !data.base_url?.trim()) {
       addRequiredIssue(
         ctx,
         'base_url',
@@ -447,7 +448,7 @@ export function transformChannelToFormDefaults(
     openai_organization: channel.openai_organization || '',
     models: channel.models || '',
     group: parseGroups(channel.group || 'default'),
-    model_mapping: channel.model_mapping || '',
+    model_mapping: channel.type === CHANNEL_TYPE_MMSEQS ? '' : channel.model_mapping || '',
     priority: channel.priority || 0,
     weight: channel.weight || 0,
     test_model: channel.test_model || '',
@@ -648,9 +649,9 @@ export function transformFormDataToCreatePayload(formData: ChannelFormValues): {
     base_url: normalizeBaseUrl(formData.base_url) || null,
     key: formData.key,
     openai_organization: formData.openai_organization || null,
-    models: formData.models,
+    models: formData.type === CHANNEL_TYPE_MMSEQS ? '' : formData.models,
     group: formatGroups(formData.group),
-    model_mapping: formData.model_mapping || null,
+    model_mapping: formData.type === CHANNEL_TYPE_MMSEQS ? undefined : formData.model_mapping || null,
     priority: formData.priority || null,
     weight: formData.weight || null,
     test_model: formData.test_model || null,
@@ -696,9 +697,9 @@ export function transformFormDataToUpdatePayload(
     type: formData.type,
     base_url: normalizeBaseUrl(formData.base_url) || null,
     openai_organization: formData.openai_organization || null,
-    models: formData.models,
+    models: formData.type === CHANNEL_TYPE_MMSEQS ? '' : formData.models,
     group: formatGroups(formData.group),
-    model_mapping: formData.model_mapping || null,
+    model_mapping: formData.type === CHANNEL_TYPE_MMSEQS ? undefined : formData.model_mapping || null,
     priority: formData.priority ?? 0,
     weight: formData.weight ?? 0,
     test_model: formData.test_model || null,

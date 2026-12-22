@@ -193,6 +193,9 @@ func filterAbilitiesByRequestPath(abilities []Ability, requestPath string) []Abi
 }
 
 func (channel *Channel) AddAbilities(tx *gorm.DB) error {
+	if channel.Type == constant.ChannelTypeMMseqs {
+		return nil
+	}
 	models_ := strings.Split(channel.Models, ",")
 	groups_ := strings.Split(channel.Group, ",")
 	abilitySet := make(map[string]struct{})
@@ -265,7 +268,10 @@ func (channel *Channel) UpdateAbilities(tx *gorm.DB) error {
 	}
 
 	// Then add new abilities
-	models_ := strings.Split(channel.Models, ",")
+	var models_ []string
+	if channel.Type != constant.ChannelTypeMMseqs {
+		models_ = strings.Split(channel.Models, ",")
+	}
 	groups_ := strings.Split(channel.Group, ",")
 	abilitySet := make(map[string]struct{})
 	abilities := make([]Ability, 0, len(models_))

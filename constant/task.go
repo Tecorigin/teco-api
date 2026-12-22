@@ -5,8 +5,16 @@ type TaskPlatform string
 const (
 	TaskPlatformSuno       TaskPlatform = "suno"
 	TaskPlatformMiniMaxV2  TaskPlatform = "minimax-v2"
+	TaskPlatformMMseqs     TaskPlatform = "mmseqs"
 	TaskPlatformMidjourney              = "mj"
 )
+
+const MMseqsSubmitPath = "/ticket/msa"
+const MMseqsPairPath = "/ticket/pair"
+
+func IsMMseqsSubmitPath(path string) bool {
+	return path == MMseqsSubmitPath || path == MMseqsPairPath
+}
 
 const (
 	SunoActionMusic  = "MUSIC"

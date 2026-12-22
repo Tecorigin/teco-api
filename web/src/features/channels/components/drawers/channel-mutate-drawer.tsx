@@ -120,7 +120,6 @@ import {
   parseChannelConnectionInfo,
   type ChannelConnectionInfo,
 } from '@/lib/channel-connection-info'
-import { getLobeIcon } from '@/lib/lobe-icon'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -143,6 +142,7 @@ import {
   FIELD_DESCRIPTIONS,
   FIELD_PLACEHOLDERS,
   MODEL_FETCHABLE_TYPES,
+  CHANNEL_TYPE_MMSEQS,
 } from '../../constants'
 import { useChannelMutateForm } from '../../hooks/use-channel-mutate-form'
 import {
@@ -154,7 +154,6 @@ import {
   transformChannelToFormDefaults,
   type ChannelFormValues,
   deduplicateKeys,
-  getChannelTypeIcon,
   getKeyPromptForType,
   parseModelsString,
   formatModelsArray,
@@ -170,6 +169,7 @@ import {
   collectNewDisallowedStatusCodeRedirects,
 } from '../../lib/status-code-risk-guard'
 import type { Channel } from '../../types'
+import { ChannelTypeLogo } from '../channel-type-logo'
 import { useChannels } from '../channels-provider'
 import { AdvancedCustomEditorDialog } from '../dialogs/advanced-custom-editor-dialog'
 import { FetchModelsDialog } from '../dialogs/fetch-models-dialog'
@@ -397,35 +397,6 @@ function configuredAdvancedSectionClassName(
     className,
     'border-border/60 rounded-lg border p-3 transition-colors',
     configured && 'border-primary/35 ring-primary/20 ring-1'
-  )
-}
-
-function ChannelTypeLogo(props: {
-  type: number
-  size?: number
-  className?: string
-}) {
-  const isKnownType = CHANNEL_TYPE_OPTIONS.some(
-    (option) => option.value === props.type
-  )
-
-  if (!isKnownType) {
-    return (
-      <Server
-        className={cn('text-muted-foreground shrink-0', props.className)}
-        style={{
-          width: props.size ?? 16,
-          height: props.size ?? 16,
-        }}
-        aria-hidden='true'
-      />
-    )
-  }
-
-  return (
-    <span className={cn('inline-flex shrink-0', props.className)}>
-      {getLobeIcon(`${getChannelTypeIcon(props.type)}.Color`, props.size ?? 16)}
-    </span>
   )
 }
 
@@ -701,6 +672,7 @@ export function ChannelMutateDrawer({
   const keyMode = form.watch('key_mode')
   const currentGroups = form.watch('group')
   const currentType = form.watch('type')
+  const isMMseqs = currentType === CHANNEL_TYPE_MMSEQS
   const currentStatus = form.watch('status')
   const currentBaseUrl = form.watch('base_url')
   const currentKey = form.watch('key')
@@ -942,16 +914,16 @@ export function ChannelMutateDrawer({
   )
   const advancedHaveErrors =
     hasAdvancedSettingsErrors(formErrors) || Boolean(formErrors.advanced_custom)
-  const providerRequiresBaseUrl = [3, 8, 36, 45].includes(currentType)
+  const providerRequiresBaseUrl = [3, 8, 36, 45, CHANNEL_TYPE_MMSEQS].includes(currentType)
   const providerRequiresOther = [3, 18, 21, 39, 41, 49].includes(currentType)
   const identityComplete = Boolean(currentName?.trim() && currentType > 0)
   const credentialsComplete = Boolean(
-    (isEditing || currentKey?.trim()) &&
+    (isMMseqs || isEditing || currentKey?.trim()) &&
     (!providerRequiresBaseUrl || currentBaseUrl?.trim()) &&
     (!providerRequiresOther || currentOther?.trim())
   )
   const modelsComplete = Boolean(
-    currentModelsArray.length > 0 && currentGroups?.length
+    (isMMseqs || currentModelsArray.length > 0) && currentGroups?.length
   )
   const requiredCompletedCount = [
     identityComplete,
@@ -1084,7 +1056,7 @@ export function ChannelMutateDrawer({
     },
     {
       id: CHANNEL_EDITOR_SECTION_IDS.models,
-      title: t('Models & Groups'),
+      title: isMMseqs ? t('Groups') : t('Models & Groups'),
       description: getSectionStatusLabel(modelsStatus, t),
       statusLabel: getSectionStatusLabel(modelsStatus, t),
       status: modelsStatus,
@@ -1583,7 +1555,7 @@ export function ChannelMutateDrawer({
   const onSubmit = useCallback(
     async (data: ChannelFormValues) => {
       // Validate key is required when creating
-      if (!isEditing && !data.key?.trim()) {
+      if (!isEditing && data.type !== CHANNEL_TYPE_MMSEQS && !data.key?.trim()) {
         form.setError('key', {
           type: 'manual',
           message: ERROR_MESSAGES.REQUIRED_KEY,
@@ -1632,6 +1604,7 @@ export function ChannelMutateDrawer({
 
       // Validate model_mapping JSON format
       const hasModelMapping =
+        data.type !== CHANNEL_TYPE_MMSEQS &&
         typeof data.model_mapping === 'string' &&
         data.model_mapping.trim() !== ''
       const modelMappingValue = data.model_mapping || ''
@@ -3207,9 +3180,9 @@ export function ChannelMutateDrawer({
                       id={CHANNEL_EDITOR_SECTION_IDS.models}
                       className='scroll-mt-4'
                     >
-                      <ChannelModelsSection>
+                      <ChannelModelsSection groupsOnly={isMMseqs}>
                         <div className='space-y-5'>
-                          <div className='border-border/60 bg-muted/10 rounded-lg border p-4'>
+                          <div hidden={isMMseqs} className='border-border/60 bg-muted/10 rounded-lg border p-4'>
                             <FormField
                               control={form.control}
                               name='models'
@@ -3395,7 +3368,7 @@ export function ChannelMutateDrawer({
                             </div>
                           </div>
 
-                          <div className='border-border/60 rounded-lg border p-4'>
+                          <div hidden={isMMseqs} className='border-border/60 rounded-lg border p-4'>
                             <FormField
                               control={form.control}
                               name='model_mapping'
@@ -3645,7 +3618,7 @@ export function ChannelMutateDrawer({
                               />
                             </div>
 
-                            <FormField
+                            {!isMMseqs && <FormField
                               control={form.control}
                               name='test_model'
                               render={({ field }) => (
@@ -3665,7 +3638,7 @@ export function ChannelMutateDrawer({
                                   <FormMessage />
                                 </FormItem>
                               )}
-                            />
+                            />}
 
                             <FormField
                               control={form.control}

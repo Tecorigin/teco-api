@@ -17,13 +17,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { ColumnDef } from '@tanstack/react-table'
-import { AlertCircle, Music, Play } from 'lucide-react'
+import { AlertCircle, Check, Copy, Download, FileText, Music, Play } from 'lucide-react'
 /* eslint-disable react-refresh/only-export-components */
 import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { StatusBadge } from '@/components/status-badge'
+import { DataTableColumnHeader } from '@/components/data-table'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import { formatTimestampToDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -235,6 +238,13 @@ function VideoPreviewCell({ log }: { log: TaskLog }) {
 
 export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
   const { t } = useTranslation()
+  return useMemo(() => createTaskLogsColumns(isAdmin, t), [isAdmin, t])
+}
+
+function createTaskLogsColumns(
+  isAdmin: boolean,
+  t: ReturnType<typeof useTranslation>['t']
+): ColumnDef<TaskLog>[] {
   const columns: ColumnDef<TaskLog>[] = [
     {
       accessorKey: 'submit_time',
@@ -374,7 +384,7 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
         const status = row.getValue('status') as string
         return (
           <StatusBadge
-            label={t(taskStatusMapper.getLabel(status, status || 'Submitting'))}
+            label={row.original.platform === 'mmseqs' && status === TASK_STATUS.SUCCESS ? 'COMPLETE' : t(taskStatusMapper.getLabel(status, status || 'Submitting'))}
             variant={taskStatusMapper.getVariant(status)}
             size='sm'
             copyable={false}
@@ -392,6 +402,7 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
         const failReason = row.getValue('fail_reason') as string
         const status = log.status
         const [dialogOpen, setDialogOpen] = useState(false)
+        const { copiedText, copyToClipboard } = useCopyToClipboard()
 
         const isSunoSuccess =
           log.platform === 'suno' && status === TASK_STATUS.SUCCESS
@@ -416,6 +427,140 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
           log.action === TASK_ACTIONS.REFERENCE_GENERATE ||
           log.action === TASK_ACTIONS.REMIX_GENERATE
         const isSuccess = status === TASK_STATUS.SUCCESS
+
+        if (log.platform === 'mmseqs') {
+          const properties = parseTaskProperties(log.properties)
+          const request = parseTaskProperties(properties?.mmseqs_request)
+          const result = parseTaskProperties(log.data)
+          const results = Array.isArray(result?.results) ? result.results : []
+          const channelIds = isAdmin ? log.mmseqs_channel_ids : undefined
+          const queries = Array.isArray(request?.queries) && request.queries.length > 0
+            ? request.queries.map((query: unknown, index: number) => [`q${index + 1}`, query] as const)
+            : [['q', request?.q] as const]
+          const resultUrl = log.result_url?.trim()
+          const downloadUrl = isSuccess && resultUrl && /^https?:\/\//i.test(resultUrl) ? resultUrl : undefined
+          const fields = [
+            ['User-Agent', properties?.user_agent],
+            ['X-Teco-MSA-Tier', properties?.msa_tier],
+            ['mode', request?.mode],
+            ['email', request?.email],
+            ...queries.map(([label, query], index) => [
+              label,
+              query,
+              channelIds?.length === queries.length ? channelIds[index] : undefined,
+            ] as const),
+          ] as const
+          return (
+            <>
+              <div className='flex flex-wrap items-center gap-2 text-xs'>
+                <button type='button' className='inline-flex items-center gap-1 hover:underline' onClick={() => setDialogOpen(true)}>
+                  <FileText className='size-3.5 shrink-0' aria-hidden='true' />
+                  {t('Details')}
+                </button>
+                {downloadUrl && (
+                  <a className='inline-flex items-center gap-1 hover:underline' href={downloadUrl} target='_blank' rel='noreferrer'>
+                    <Download className='size-3.5 shrink-0' aria-hidden='true' />
+                    {t('Download')}
+                  </a>
+                )}
+              </div>
+              <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <DialogContent className='max-h-[85dvh] min-w-0 overflow-y-auto sm:max-w-2xl'>
+                  <DialogHeader>
+                    <DialogTitle>{t('Details')}</DialogTitle>
+                    <DialogDescription className='break-all'>
+                      {t('Task ID:')} {log.task_id}
+                    </DialogDescription>
+                  </DialogHeader>
+                  <dl className='min-w-0 divide-y text-sm'>
+                    {fields.map(([label, value, channelId]) => (
+                      <div key={label} className='grid min-w-0 gap-1 py-2 sm:grid-cols-[9rem_minmax(0,1fr)]'>
+                        <dt className='text-muted-foreground break-words font-mono text-xs'>{label}</dt>
+                        <dd className='min-w-0'>
+                          {channelId !== undefined && (
+                            <div className='text-muted-foreground mb-1 text-xs'>
+                              {t('Channel')}: {channelId > 0 ? `#${channelId}` : t('No data available')}
+                            </div>
+                          )}
+                          <pre className='max-h-52 overflow-auto whitespace-pre-wrap break-all font-mono text-xs'>
+                            {typeof value === 'string' ? value || '""' : t('No data available')}
+                          </pre>
+                        </dd>
+                      </div>
+                    ))}
+                    {downloadUrl && (
+                      <div className='grid min-w-0 gap-1 py-2 sm:grid-cols-[9rem_minmax(0,1fr)]'>
+                        <dt className='text-muted-foreground text-xs'>{t('Temporary download URL')}</dt>
+                        <dd className='flex min-w-0 items-start gap-2 font-mono text-xs'>
+                          <a className='min-w-0 break-all underline' href={downloadUrl} target='_blank' rel='noreferrer'>
+                            {downloadUrl}
+                          </a>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <button
+                                  type='button'
+                                  aria-label={t('Copy Link')}
+                                  className='hover:bg-muted inline-flex size-7 shrink-0 items-center justify-center rounded-md'
+                                  onClick={() => void copyToClipboard(downloadUrl)}
+                                />
+                              }
+                            >
+                              {copiedText === downloadUrl ? (
+                                <Check className='size-3.5' aria-hidden='true' />
+                              ) : (
+                                <Copy className='size-3.5' aria-hidden='true' />
+                              )}
+                            </TooltipTrigger>
+                            <TooltipContent>{t('Copy Link')}</TooltipContent>
+                          </Tooltip>
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                  {!!channelIds?.length && channelIds.length !== queries.length && (
+                    <dl className='min-w-0 space-y-1 text-xs'>
+                      {Array.from(channelIds.entries(), ([position, channelId]) => (
+                        <div key={position} className='flex flex-wrap gap-x-2'>
+                          <dt>{t('Result')} {position + 1}</dt>
+                          <dd>{t('Channel')}: {channelId > 0 ? `#${channelId}` : t('No data available')}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {downloadUrl && results.length === 0 && typeof result?.expires_at === 'number' && result.expires_at > 0 && (
+                    <p className='text-muted-foreground break-words font-mono text-xs'>
+                      expires_at: {formatTimestampToDate(result.expires_at, 'seconds')}
+                    </p>
+                  )}
+                  {results.length > 0 && (
+                    <section className='min-w-0 space-y-2 text-xs'>
+                      <h3 className='font-medium'>{t('Result')}</h3>
+                      {results.map((value, index) => {
+                        const item = parseTaskProperties(value)
+                        if (!item) return null
+                        const url = typeof item.download_url === 'string' && /^https?:\/\//i.test(item.download_url) ? item.download_url : undefined
+                        return (
+                          <div key={index} className='min-w-0 space-y-1 border-t pt-2'>
+                            <div className='font-mono'>q{index + 1}: {String(item.status ?? '')}</div>
+                            {url && <a className='block break-all underline' href={url} target='_blank' rel='noreferrer'>{url}</a>}
+                            {typeof item.expires_at === 'number' && item.expires_at > 0 && (
+                              <p className='text-muted-foreground break-words font-mono'>
+                                expires_at: {formatTimestampToDate(item.expires_at, 'seconds')}
+                              </p>
+                            )}
+                            {typeof item.message === 'string' && <p className='break-words'>{item.message}</p>}
+                          </div>
+                        )
+                      })}
+                    </section>
+                  )}
+                  {failReason && <p className='text-destructive break-words text-sm'>{failReason}</p>}
+                </DialogContent>
+              </Dialog>
+            </>
+          )
+        }
 
         if (isSuccess && isVideoTask && getTaskVideoUrl(log)) {
           return <VideoPreviewCell log={log} />

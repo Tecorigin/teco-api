@@ -172,6 +172,34 @@ func TestExpireStaleSystemTaskLockFailsOldRunAndAllowsNewRun(t *testing.T) {
 	require.NotEqual(t, first.TaskID, second.TaskID)
 }
 
+func TestExpireStaleSystemTaskLocksRecoversOrphanedPoll(t *testing.T) {
+	truncateTables(t)
+	now := common.GetTimestamp()
+	orphan, err := CreateSystemTask(SystemTaskTypeAsyncTaskPoll, nil, nil)
+	require.NoError(t, err)
+	_, claimed, err := ClaimSystemTask(orphan.ID, orphan.Type, "runner-a", now+60)
+	require.NoError(t, err)
+	require.True(t, claimed)
+	require.NoError(t, ReleaseSystemTaskLock(orphan.TaskID, "runner-a"))
+
+	active, err := CreateSystemTask(SystemTaskTypeLogCleanup, nil, nil)
+	require.NoError(t, err)
+	_, claimed, err = ClaimSystemTask(active.ID, active.Type, "runner-b", now+60)
+	require.NoError(t, err)
+	require.True(t, claimed)
+
+	require.NoError(t, ExpireStaleSystemTaskLocks(now))
+	recovered, err := GetSystemTaskByTaskID(orphan.TaskID)
+	require.NoError(t, err)
+	assert.Equal(t, SystemTaskStatusFailed, recovered.Status)
+	assert.Nil(t, recovered.ActiveKey)
+	_, err = CreateSystemTask(SystemTaskTypeAsyncTaskPoll, nil, nil)
+	require.NoError(t, err)
+	stillActive, err := GetSystemTaskByTaskID(active.TaskID)
+	require.NoError(t, err)
+	assert.Equal(t, SystemTaskStatusRunning, stillActive.Status)
+}
+
 func TestFindEarliestPendingSystemTasks(t *testing.T) {
 	truncateTables(t)
 

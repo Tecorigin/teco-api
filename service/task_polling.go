@@ -79,6 +79,9 @@ func sweepTimedOutTasks(ctx context.Context) {
 			continue
 		}
 		timedOutCount++
+		if task.Platform == constant.TaskPlatformMMseqs {
+			recordMMseqsTaskFailure(task, "task_timeout")
+		}
 		if !isLegacy && task.Quota != 0 {
 			RefundTaskQuota(ctx, task, reason)
 		}
@@ -104,9 +107,6 @@ type TaskPollSummary struct {
 // adaptor factory has not been wired yet, to avoid a nil call during startup.
 func RunTaskPollingOnce(ctx context.Context, report func(processed, total int)) TaskPollSummary {
 	summary := TaskPollSummary{}
-	if GetTaskAdaptorFunc == nil {
-		return summary
-	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -134,6 +134,20 @@ func RunTaskPollingOnce(ctx context.Context, report func(processed, total int)) 
 			continue
 		}
 		summary.PlatformsScanned++
+		if platform == constant.TaskPlatformMMseqs {
+			for _, task := range tasks {
+				if ctx.Err() != nil {
+					break
+				}
+				if err := pollMMseqsTask(ctx, task); err != nil {
+					logger.LogWarn(ctx, fmt.Sprintf("MMseqs task %s: %v", task.TaskID, err))
+				}
+			}
+			continue
+		}
+		if GetTaskAdaptorFunc == nil {
+			continue
+		}
 		taskChannelM := make(map[int][]string)
 		taskM := make(map[string]*model.Task)
 		nullTaskIds := make([]int64, 0)

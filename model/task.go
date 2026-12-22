@@ -2,14 +2,17 @@ package model
 
 import (
 	"bytes"
+	"context"
 	"database/sql/driver"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	commonRelay "github.com/QuantumNous/new-api/relay/common"
+	"gorm.io/gorm"
 )
 
 type TaskStatus string
@@ -75,13 +78,26 @@ func (t *Task) GetData(v any) error {
 }
 
 type Properties struct {
-	Input             string `json:"input"`
-	UpstreamModelName string `json:"upstream_model_name,omitempty"`
-	OriginModelName   string `json:"origin_model_name,omitempty"`
+	MMseqsRequest     *MMseqsTaskRequest `json:"mmseqs_request,omitempty"`
+	MSATier           string             `json:"msa_tier,omitempty"`
+	UserAgent         string             `json:"user_agent,omitempty"`
+	Input             string             `json:"input"`
+	UpstreamModelName string             `json:"upstream_model_name,omitempty"`
+	OriginModelName   string             `json:"origin_model_name,omitempty"`
+}
+
+type MMseqsTaskRequest struct {
+	Query   string   `json:"q"`
+	Queries []string `json:"queries,omitempty"`
+	Mode    *string  `json:"mode,omitempty"`
+	Email   *string  `json:"email,omitempty"`
 }
 
 func (m *Properties) Scan(val interface{}) error {
 	bytesValue, _ := val.([]byte)
+	if text, ok := val.(string); ok {
+		bytesValue = []byte(text)
+	}
 	if len(bytesValue) == 0 {
 		*m = Properties{}
 		return nil
@@ -96,16 +112,109 @@ func (m Properties) Value() (driver.Value, error) {
 	return common.Marshal(m)
 }
 
+func MMseqsTaskPropertiesFromUsage(task *Task) Properties {
+	properties := task.Properties
+	if LOG_DB == nil || task.TaskID == "" || task.UserId <= 0 {
+		return properties
+	}
+	encodedID, err := common.Marshal(task.TaskID)
+	if err != nil {
+		return properties
+	}
+	pattern := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(string(encodedID))
+	var logs []Log
+	if err := LOG_DB.Select("other").Where("user_id = ? AND type = ? AND model_name = ?", task.UserId, LogTypeConsume, task.Platform).
+		Where("other LIKE ? ESCAPE '!'", `%"task_id":`+pattern+`%`).Order("id DESC").Limit(10).Find(&logs).Error; err != nil {
+		return properties
+	}
+	for _, entry := range logs {
+		var details struct {
+			TaskID  string `json:"task_id"`
+			Request *struct {
+				MMseqsTaskRequest
+				UserAgent string `json:"user_agent"`
+				MSATier   string `json:"msa_tier"`
+			} `json:"mmseqs_request"`
+		}
+		if common.UnmarshalJsonStr(entry.Other, &details) != nil || details.TaskID != task.TaskID || details.Request == nil {
+			continue
+		}
+		properties.MMseqsRequest = &details.Request.MMseqsTaskRequest
+		if properties.UserAgent == "" {
+			properties.UserAgent = details.Request.UserAgent
+		}
+		if properties.MSATier == "" {
+			properties.MSATier = details.Request.MSATier
+		}
+		break
+	}
+	return properties
+}
+
 type TaskPrivateData struct {
-	Key            string `json:"key,omitempty"`
-	UpstreamTaskID string `json:"upstream_task_id,omitempty"` // 上游真实 task ID
-	ResultURL      string `json:"result_url,omitempty"`       // 任务成功后的结果 URL（视频地址等）
+	MMseqsBatch    *MMseqsBatch `json:"mmseqs_batch,omitempty"`
+	Key            string       `json:"key,omitempty"`
+	UpstreamTaskID string       `json:"upstream_task_id,omitempty"` // 上游真实 task ID
+	ResultURL      string       `json:"result_url,omitempty"`       // 任务成功后的结果 URL（视频地址等）
 	// 计费上下文：用于异步退款/差额结算（轮询阶段读取）
 	BillingSource  string              `json:"billing_source,omitempty"`  // "wallet" 或 "subscription"
 	SubscriptionId int                 `json:"subscription_id,omitempty"` // 订阅 ID，用于订阅退款
 	TokenId        int                 `json:"token_id,omitempty"`        // 令牌 ID，用于令牌额度退款
 	NodeName       string              `json:"node_name,omitempty"`       // 发起任务的节点名，轮询结算阶段据此归属日志而非最后查询节点
 	BillingContext *TaskBillingContext `json:"billing_context,omitempty"` // 计费参数快照（用于轮询阶段重新计算）
+}
+
+type MMseqsBatch struct {
+	Items     []MMseqsBatchItem `json:"items"`
+	UserGroup string            `json:"user_group,omitempty"`
+}
+
+func (t *Task) MMseqsChannelIDs() []int {
+	if t.Platform != constant.TaskPlatformMMseqs || t.PrivateData.MMseqsBatch == nil {
+		return nil
+	}
+	ids := make([]int, len(t.PrivateData.MMseqsBatch.Items))
+	for index, item := range t.PrivateData.MMseqsBatch.Items {
+		ids[index] = item.ChannelID
+	}
+	return ids
+}
+
+func MMseqsBusyChannels(ctx context.Context, exceptTaskID int64) (map[int]bool, error) {
+	var tasks []Task
+	if err := DB.WithContext(ctx).Select("channel_id", "private_data").
+		Where("platform = ? AND status NOT IN ? AND id <> ?", constant.TaskPlatformMMseqs,
+			[]TaskStatus{TaskStatusSuccess, TaskStatusFailure}, exceptTaskID).Find(&tasks).Error; err != nil {
+		return nil, err
+	}
+	busy := map[int]bool{}
+	for _, task := range tasks {
+		if batch := task.PrivateData.MMseqsBatch; batch != nil {
+			for _, item := range batch.Items {
+				if item.ChannelID > 0 && !item.Terminal() {
+					busy[item.ChannelID] = true
+				}
+			}
+		} else if task.ChannelId > 0 {
+			busy[task.ChannelId] = true
+		}
+	}
+	return busy, nil
+}
+
+type MMseqsBatchItem struct {
+	ChannelID   int    `json:"channel_id"`
+	UpstreamID  string `json:"upstream_id"`
+	Status      string `json:"status"`
+	DownloadURL string `json:"download_url,omitempty"`
+	ExpiresAt   int64  `json:"expires_at,omitempty"`
+	ExpiresIn   int64  `json:"expires_in,omitempty"`
+	ErrorCode   string `json:"error_code,omitempty"`
+	Message     string `json:"message,omitempty"`
+}
+
+func (item MMseqsBatchItem) Terminal() bool {
+	return item.Status == "COMPLETE" || item.Status == "ERROR" || item.Status == "UNKNOWN"
 }
 
 // TaskBillingContext 记录任务提交时的计费参数，以便轮询阶段可以重新计算额度。
@@ -144,7 +253,11 @@ func GenerateTaskID() string {
 
 func (p *TaskPrivateData) Scan(val interface{}) error {
 	bytesValue, _ := val.([]byte)
+	if text, ok := val.(string); ok {
+		bytesValue = []byte(text)
+	}
 	if len(bytesValue) == 0 {
+		*p = TaskPrivateData{}
 		return nil
 	}
 	return common.Unmarshal(bytesValue, p)
@@ -291,10 +404,15 @@ func TaskGetAllTasks(startIdx int, num int, queryParams SyncTaskQueryParams) []*
 	return tasks
 }
 
+func unfinishedSyncTasks() *gorm.DB {
+	return DB.Model(&Task{}).
+		Where("(platform = ? OR progress != ?)", constant.TaskPlatformMMseqs, "100%").
+		Where("status NOT IN ?", []TaskStatus{TaskStatusFailure, TaskStatusSuccess})
+}
+
 func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int) []*Task {
 	var tasks []*Task
-	err := DB.Where("progress != ?", "100%").
-		Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess}).
+	err := unfinishedSyncTasks().
 		Where("submit_time < ?", cutoffUnix).
 		Order("submit_time").
 		Limit(limit).
@@ -308,8 +426,7 @@ func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int) []*Task {
 func GetAllUnFinishSyncTasks(limit int) []*Task {
 	var tasks []*Task
 	var err error
-	// get all tasks progress is not 100%
-	err = DB.Where("progress != ?", "100%").Where("status != ?", TaskStatusFailure).Where("status != ?", TaskStatusSuccess).Limit(limit).Order("id").Find(&tasks).Error
+	err = unfinishedSyncTasks().Limit(limit).Order("id").Find(&tasks).Error
 	if err != nil {
 		return nil
 	}
@@ -322,10 +439,7 @@ func GetAllUnFinishSyncTasks(limit int) []*Task {
 // the scheduler skips creating a row entirely.
 func HasUnfinishedSyncTasks() bool {
 	var id int64
-	err := DB.Model(&Task{}).
-		Where("progress != ?", "100%").
-		Where("status != ?", TaskStatusFailure).
-		Where("status != ?", TaskStatusSuccess).
+	err := unfinishedSyncTasks().
 		Limit(1).
 		Pluck("id", &id).Error
 	return err == nil && id != 0

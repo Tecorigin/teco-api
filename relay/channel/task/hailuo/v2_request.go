@@ -34,17 +34,13 @@ func (request *videoV2Request) validate() error {
 		return fmt.Errorf("duration must be between %d and 15 seconds", minDuration)
 	}
 	switch request.Resolution {
-	case "480P":
-		if model == "minimax-h3-mg" {
-			return fmt.Errorf("480P is not supported by %s", request.Model)
-		}
-	case "768P":
+	case "480P", "768P", "1080P":
 	case "2K":
 		if model != "minimax-h3" && model != "minimax-h3-mg" {
 			return fmt.Errorf("2K is not supported by %s", request.Model)
 		}
 	default:
-		return fmt.Errorf("resolution must be 480P, 768P or 2K")
+		return fmt.Errorf("resolution must be 480P, 768P, 1080P or 2K")
 	}
 	if request.CallbackURL != "" {
 		return fmt.Errorf("callback_url is not supported; poll the gateway with the returned task ID")

@@ -25,6 +25,7 @@ import { PaymentSettingsSection } from '../integrations/payment-settings-section
 import { RatioSettingsCard } from '../models/ratio-settings-card'
 import type { BillingSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
+import { ServicePricingSection } from './service-pricing-section'
 
 const getModelDefaults = (settings: BillingSettings) => ({
   ModelPrice: settings.ModelPrice,
@@ -113,6 +114,25 @@ const BILLING_SECTIONS = [
         groupDefaults={getGroupDefaults(settings)}
         toolPricesDefault={settings['tool_price_setting.prices']}
         visibleTabs={['models', 'tool-prices', 'upstream-sync']}
+      />
+    ),
+  },
+  {
+    id: 'service-pricing',
+    titleKey: 'Service Pricing',
+    build: (settings: BillingSettings) => (
+      <ServicePricingSection
+        dailyFreeQueries={settings['service_price_setting.mmseqs_daily_free_queries']}
+        expressions={{
+          fast: settings['service_price_setting.mmseqs_fast_expression'],
+          standard: settings['service_price_setting.mmseqs_standard_expression'],
+          deep: settings['service_price_setting.mmseqs_deep_expression'],
+        }}
+        prices={{
+          fast: settings['service_price_setting.mmseqs_fast_per_100_characters'],
+          standard: settings['service_price_setting.mmseqs_per_100_characters'],
+          deep: settings['service_price_setting.mmseqs_deep_per_100_characters'],
+        }}
       />
     ),
   },

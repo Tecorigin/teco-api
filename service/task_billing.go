@@ -155,6 +155,9 @@ func taskBillingContextPriceData(bc *model.TaskBillingContext) *types.PriceData 
 
 // taskModelName 从 BillingContext 或 Properties 中获取模型名称。
 func taskModelName(task *model.Task) string {
+	if task.Platform == constant.TaskPlatformMMseqs {
+		return string(task.Platform)
+	}
 	if bc := task.PrivateData.BillingContext; bc != nil && bc.OriginModelName != "" {
 		return bc.OriginModelName
 	}

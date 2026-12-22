@@ -50,7 +50,7 @@ func InitChannelCache() {
 		newGroup2model2channels[group] = make(map[string][]int)
 	}
 	for _, channel := range channels {
-		if channel.Status != common.ChannelStatusEnabled {
+		if channel.Status != common.ChannelStatusEnabled || channel.Type == constant.ChannelTypeMMseqs {
 			continue // skip disabled channels
 		}
 		groups := strings.Split(channel.Group, ",")

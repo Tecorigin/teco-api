@@ -82,6 +82,9 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if channel.Type == constant.ChannelTypeMMseqs {
+		return testMMseqsHealth(ctx, channel)
+	}
 	tik := time.Now()
 	var unsupportedTestChannelTypes = []int{
 		constant.ChannelTypeMidjourney,
@@ -625,6 +628,20 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		localErr:    nil,
 		newAPIError: nil,
 	}
+}
+
+func testMMseqsHealth(ctx context.Context, upstream *model.Channel) testResult {
+	logContext, _ := gin.CreateTestContext(httptest.NewRecorder())
+	logContext.Request = httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	logContext.Set("channel_id", upstream.Id)
+	health, status, err := service.DoMMseqsRequest(ctx, upstream, http.MethodGet, "/healthz", "", "", nil)
+	if err == nil && (status != http.StatusOK || health.Status != "OK") {
+		err = fmt.Errorf("MMseqs health check failed (HTTP %d)", status)
+	}
+	if err != nil {
+		return testResult{context: logContext, localErr: err, newAPIError: types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusBadGateway)}
+	}
+	return testResult{context: logContext}
 }
 
 func attachTestBillingRequestInput(info *relaycommon.RelayInfo, request dto.Request) error {

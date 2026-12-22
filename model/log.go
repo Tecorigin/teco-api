@@ -60,6 +60,7 @@ func sanitizeClickHouseLikePattern(input string) (string, error) {
 }
 
 type Log struct {
+	MMseqsChannelIDs  []int  `json:"mmseqs_channel_ids,omitempty" gorm:"-"`
 	Id                int    `json:"id" gorm:"index:idx_created_at_id,priority:2;index:idx_user_id_id,priority:2"`
 	UserId            int    `json:"user_id" gorm:"index;index:idx_user_id_id,priority:1;index:idx_logs_user_stream_status_created_at,priority:1"`
 	CreatedAt         int64  `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:1;index:idx_created_at_type;index:idx_logs_stream_status_created_at,priority:2;index:idx_logs_user_stream_status_created_at,priority:3"`

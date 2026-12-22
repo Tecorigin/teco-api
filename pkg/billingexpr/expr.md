@@ -204,6 +204,15 @@ coefficients in `group_input_ratio` and `group_output_ratio`. The overall
 group ratio still multiplies the resulting expression cost once; tool
 surcharges retain their existing overall-group-only multiplier.
 
+### MMseqs Service Pricing
+
+MMseqs expressions return USD directly. By default the service evaluates the
+expression once over the paid portion of the batch. A service-only `per_query:`
+prefix instead evaluates the body separately for each paid input `q`, with
+`sequence_count = 1` and both residue variables set to that query's total.
+The service sums the resulting costs before converting to quota. The prefix
+does not apply to model-pricing expressions.
+
 ### Request Rules (appended after `|||`)
 
 Request-conditional multipliers are appended to the expression after a `|||` separator:

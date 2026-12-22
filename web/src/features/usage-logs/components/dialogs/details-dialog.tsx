@@ -190,6 +190,8 @@ function BillingBreakdown(props: {
   const { t } = useTranslation()
   const { log, other, isAdmin } = props
   const isPerCall = isPerCallBilling(other.model_price)
+  const isPerCharacter = other.billing_mode === 'per_character'
+  const isPerResidue = other.billing_mode === 'per_residue'
   const isClaude = other.claude === true
   const isTieredExpr = other.billing_mode === 'tiered_expr'
   const tieredSummary = getTieredBillingSummary(other)
@@ -199,7 +201,37 @@ function BillingBreakdown(props: {
   const fmtPrice = (usd: number) => formatBillingCurrencyFromUSD(usd, priceOpts)
   const baseInputUSD = other.model_ratio != null ? other.model_ratio * 2.0 : 0
 
-  if (isTieredExpr) {
+  if (isPerResidue) {
+    rows.push({ label: t('Billing Mode'), value: other.mmseqs_price_expression ? t('Tiered (billing expression)') : t('Per-residue') })
+    for (const [label, value] of [
+      ['sequence_count', other.sequence_count],
+      ['residue_count', other.residue_counts?.map((count, index) => `q${index + 1}: ${count}`).join(' · ') ?? other.residue_count],
+      ['total_residue_count', other.total_residue_count],
+    ] as const) {
+      if (value != null) rows.push({ label, value: String(value) })
+    }
+    const formula = other.mmseqs_billing_formula || other.mmseqs_price_expression ||
+      (other.mmseqs_price_per_100_residues == null ? '' : `total_residue_count / 100 * ${other.mmseqs_price_per_100_residues}`)
+    if (formula) {
+      rows.push({ label: t('Special billing expression'), value: formula })
+    }
+    if (other.mmseqs_price_expression) {
+      if (other.mmseqs_matched_tier) rows.push({ label: t('Matched Tier'), value: other.mmseqs_matched_tier })
+    } else if (other.mmseqs_price_per_100_residues != null) {
+      rows.push({ label: t('USD per 100 residues'), value: String(other.mmseqs_price_per_100_residues) })
+    }
+  } else if (isPerCharacter) {
+    rows.push({ label: t('Billing Mode'), value: t('Per-character') })
+    if (other.mmseqs_characters != null) {
+      rows.push({ label: t('Input Characters'), value: String(other.mmseqs_characters) })
+    }
+    if (other.mmseqs_price_per_100_characters != null) {
+      rows.push({
+        label: t('USD per 100 characters'),
+        value: String(other.mmseqs_price_per_100_characters),
+      })
+    }
+  } else if (isTieredExpr) {
     if (other.pdf_page_count != null) {
       rows.push({ label: t('PDF pages'), value: String(other.pdf_page_count) })
     }
@@ -270,7 +302,7 @@ function BillingBreakdown(props: {
     })
   }
 
-  if (!isPerCall) {
+  if (!isPerCall && !isPerCharacter && !isPerResidue) {
     if (other.group_input_ratio != null && other.group_input_ratio !== 1) {
       rows.push({
         label: t('Input coefficient'),
@@ -378,7 +410,7 @@ function BillingBreakdown(props: {
   if (isAdmin && other.admin_info) {
     rows.push({
       label: t('Billing Source'),
-      value: other.admin_info.local_count_tokens
+      value: isPerResidue || isPerCharacter || other.admin_info.local_count_tokens
         ? t('Local Billing')
         : t('Upstream Response'),
     })
@@ -483,6 +515,11 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
   const details = props.log.content ?? ''
   const other = parseLogOther(props.log.other)
+  const mmseqsRequest = other?.mmseqs_request
+  const mmseqsQueries = Array.isArray(mmseqsRequest?.queries) ? mmseqsRequest.queries : []
+  const mmseqsChannels = props.isAdmin ? props.log.mmseqs_channel_ids : undefined
+  const matchMMseqsQueries = mmseqsChannels?.length === (mmseqsQueries.length || (typeof mmseqsRequest?.q === 'string' ? 1 : 0))
+  const mmseqsAttempts = props.isAdmin ? other?.admin_info?.mmseqs_upstream_attempts : undefined
   const upstreamRequestId =
     props.log.upstream_request_id || other?.upstream_request_id
   const typeConfig = getLogTypeConfig(props.log.type)
@@ -637,6 +674,71 @@ export function DetailsDialog(props: DetailsDialogProps) {
       bodyClassName='pr-2 sm:pr-4'
     >
       <div className='w-full max-w-full min-w-0 space-y-2.5 overflow-x-hidden py-1 sm:space-y-3'>
+        {mmseqsRequest && (
+          <DetailSection label={t('Request')}>
+            <dl className='min-w-0 divide-y text-xs'>
+              {([
+                ['User-Agent', mmseqsRequest.user_agent],
+                ['X-Teco-MSA-Tier', mmseqsRequest.msa_tier],
+                ['mode', mmseqsRequest.mode],
+                ['email', mmseqsRequest.email],
+              ] as const).map(([label, value]) => (
+                <div key={label} className='min-w-0 space-y-1 py-2'>
+                  <dt className='text-muted-foreground font-mono'>{label}</dt>
+                  <dd className='max-h-52 overflow-auto whitespace-pre-wrap break-all font-mono'>
+                    {value === undefined ? t('No data available') : value || '""'}
+                  </dd>
+                </div>
+              ))}
+              {(mmseqsQueries.length ? mmseqsQueries : [mmseqsRequest.q]).map((query, index) => {
+                const label = mmseqsQueries.length ? `q${index + 1}` : 'q'
+                const channelId = matchMMseqsQueries ? mmseqsChannels?.[index] : undefined
+                return (
+                  <div key={label} className='min-w-0 space-y-1 py-2'>
+                    <dt className='text-muted-foreground font-mono'>{label}</dt>
+                    {channelId !== undefined && (
+                      <dd className='text-muted-foreground'>
+                        {t('Channel')}: {channelId > 0 ? `#${channelId}` : t('No data available')}
+                      </dd>
+                    )}
+                    <dd className='max-h-52 overflow-auto whitespace-pre-wrap break-all font-mono'>
+                      {query === undefined ? t('No data available') : query || '""'}
+                    </dd>
+                  </div>
+                )
+              })}
+            </dl>
+          </DetailSection>
+        )}
+        {!!mmseqsChannels?.length && !matchMMseqsQueries && (
+          <DetailSection label={t('Channel')}>
+            <dl className='space-y-1 text-xs'>
+              {Array.from(mmseqsChannels.entries(), ([position, channelId]) => (
+                <div key={position} className='flex flex-wrap gap-x-2'>
+                  <dt>{t('Result')} {position + 1}</dt>
+                  <dd>{channelId > 0 ? `#${channelId}` : t('No data available')}</dd>
+                </div>
+              ))}
+            </dl>
+          </DetailSection>
+        )}
+        {Array.isArray(mmseqsAttempts) && mmseqsAttempts.length > 0 && (
+          <DetailSection label={t('Upstream')}>
+            <ol className='min-w-0 divide-y text-xs'>
+              {mmseqsAttempts.map((attempt, index) => (
+                <li key={`${attempt.channel_id}-${index}`} className='min-w-0 space-y-1 py-2'>
+                  <div className='flex flex-wrap gap-x-2 break-all font-mono'>
+                    <span>{t('Channel')} #{attempt.channel_id}</span>
+                    {!!attempt.http_status && <span>HTTP {attempt.http_status}</span>}
+                    {attempt.status && <span>{attempt.status}</span>}
+                    {attempt.error_code && <span>{attempt.error_code}</span>}
+                  </div>
+                  {attempt.reason && <p className='text-muted-foreground break-words'>{attempt.reason}</p>}
+                </li>
+              ))}
+            </ol>
+          </DetailSection>
+        )}
         {/* Overview section - key identifiers */}
         <div className='min-w-0 space-y-1'>
           {props.log.request_id && (

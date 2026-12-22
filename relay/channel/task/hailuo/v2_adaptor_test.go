@@ -144,6 +144,7 @@ func TestMiniMaxV2QueryCompatibility(t *testing.T) {
 }
 
 func TestMiniMaxV2SubmissionAndPolling(t *testing.T) {
+	const extra = `{"seed":123,"steps":9,"flow_shift":12.0,"context_ir":false,"lora":true}`
 	service.InitHttpClient()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer upstream-key", r.Header.Get("Authorization"))
@@ -153,7 +154,8 @@ func TestMiniMaxV2SubmissionAndPolling(t *testing.T) {
 			if assert.NoError(t, common.DecodeJson(r.Body, &request)) {
 				assert.Equal(t, "MiniMax-H3", request.Model)
 				assert.Equal(t, 5, request.Duration)
-				assert.Equal(t, "2K", request.Resolution)
+				assert.Equal(t, "1080P", request.Resolution)
+				assert.JSONEq(t, extra, string(request.Extra))
 				assert.JSONEq(t, `[{"type":"text","text":"A calm lake"},{"type":"image_url","image_url":{"url":"https://example.com/frame.png"},"role":"first_frame"}]`, string(request.Content))
 				if assert.NotNil(t, request.GenerateAudio) {
 					assert.False(t, *request.GenerateAudio)
@@ -170,7 +172,7 @@ func TestMiniMaxV2SubmissionAndPolling(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
-	ctx.Request = httptest.NewRequest(http.MethodPost, "/v2/video_generation", strings.NewReader(`{"model":"MiniMax-H3","duration":5,"resolution":"2K","generate_audio":false,"content":[{"type":"text","text":"A calm lake"},{"type":"image_url","image_url":{"url":"https://example.com/frame.png"},"role":"first_frame"}]}`))
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/v2/video_generation", strings.NewReader(`{"model":"MiniMax-H3","duration":5,"resolution":"1080P","extra":`+extra+`,"generate_audio":false,"content":[{"type":"text","text":"A calm lake"},{"type":"image_url","image_url":{"url":"https://example.com/frame.png"},"role":"first_frame"}]}`))
 	ctx.Request.Header.Set("Content-Type", "application/json")
 	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{
 		ChannelType: constant.ChannelTypeOpenAI, ChannelBaseUrl: upstream.URL + "/", ApiKey: "upstream-key", UpstreamModelName: "MiniMax-H3",
@@ -214,7 +216,16 @@ func TestMiniMaxV2ValidationAndFlatCancellation(t *testing.T) {
 	request.Duration = 16
 	require.ErrorContains(t, request.validate(), "between 5 and 15")
 	request.Duration = 5
-	require.NoError(t, request.validate())
+	for _, resolution := range []string{"480P", "768P", "1080P"} {
+		request.Resolution = resolution
+		require.NoError(t, request.validate())
+	}
+	request.Resolution = "2K"
+	require.ErrorContains(t, request.validate(), "2K is not supported by MiniMax-H3-Max")
+	for _, modelName := range []string{"MiniMax-H3", "MiniMax-H3-MG"} {
+		request.Model = modelName
+		require.NoError(t, request.validate())
+	}
 	data := []byte(`{"id":"upstream-id","status":"cancelled"}`)
 	parsed, err := adaptor.ParseTaskResult(data)
 	require.NoError(t, err)

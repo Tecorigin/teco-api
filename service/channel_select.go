@@ -18,6 +18,7 @@ type RetryParam struct {
 	RequestPath  string
 	Retry        *int
 	resetNextTry bool
+	mmseqs       *mmseqsCandidates
 }
 
 func (p *RetryParam) GetRetry() int {

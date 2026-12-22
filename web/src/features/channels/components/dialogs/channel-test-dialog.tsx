@@ -87,7 +87,8 @@ import {
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useIsMobile } from '@/hooks/use-mobile'
 
-import { updateChannel } from '../../api'
+import { testChannel, updateChannel } from '../../api'
+import { CHANNEL_TYPE_MMSEQS } from '../../constants'
 import {
   channelsQueryKeys,
   formatResponseTime,
@@ -319,6 +320,17 @@ export function ChannelTestDialog({
     return null
   }
 
+  if (currentRow.type === CHANNEL_TYPE_MMSEQS) {
+    return (
+      <MMseqsHealthDialog
+        key={currentRow.id}
+        open={open}
+        onOpenChange={onOpenChange}
+        currentRow={currentRow}
+      />
+    )
+  }
+
   return (
     <ChannelTestDialogContent
       key={currentRow.id}
@@ -326,6 +338,45 @@ export function ChannelTestDialog({
       onOpenChange={onOpenChange}
       currentRow={currentRow}
     />
+  )
+}
+
+function MMseqsHealthDialog({ open, onOpenChange, currentRow }: ChannelTestDialogContentProps) {
+  const { t } = useTranslation()
+  const [pending, setPending] = useState(false)
+
+  async function checkHealth() {
+    setPending(true)
+    try {
+      const result = await testChannel(currentRow.id)
+      if (result.success) {
+        toast.success(t('Channel test completed'))
+      } else {
+        toast.error(result.message || t('Failed'))
+      }
+    } catch {
+      toast.error(t('Failed'))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('Test Channel Connection')}
+      footer={
+        <Button onClick={() => void checkHealth()} disabled={pending}>
+          {t('Test Connection')}
+        </Button>
+      }
+    >
+      <div className='flex flex-wrap items-center gap-2 text-sm'>
+        <span>{currentRow.name}</span>
+        <code>GET /healthz</code>
+      </div>
+    </Dialog>
   )
 }
 

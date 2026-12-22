@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 
 	"github.com/gin-gonic/gin"
@@ -37,6 +38,41 @@ func shouldHideLogContentByRole(role int) bool {
 	return !common.UserLogContentEnabled
 }
 
+func attachMMseqsLogChannels(logs []*model.Log) {
+	byID := make(map[string][]*model.Log)
+	var ids []string
+	for _, entry := range logs {
+		if entry == nil || entry.Type != model.LogTypeConsume || entry.ModelName != string(constant.TaskPlatformMMseqs) {
+			continue
+		}
+		var details struct {
+			TaskID string `json:"task_id"`
+		}
+		if common.UnmarshalJsonStr(entry.Other, &details) != nil || details.TaskID == "" {
+			continue
+		}
+		if _, seen := byID[details.TaskID]; !seen {
+			ids = append(ids, details.TaskID)
+		}
+		byID[details.TaskID] = append(byID[details.TaskID], entry)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	var tasks []model.Task
+	if err := model.DB.Select("task_id", "user_id", "platform", "private_data").
+		Where("platform = ? AND task_id IN ?", constant.TaskPlatformMMseqs, ids).Find(&tasks).Error; err != nil {
+		return
+	}
+	for _, task := range tasks {
+		for _, entry := range byID[task.TaskID] {
+			if entry.UserId == task.UserId {
+				entry.MMseqsChannelIDs = task.MMseqsChannelIDs()
+			}
+		}
+	}
+}
+
 func GetAllLogs(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 	logType, _ := strconv.Atoi(c.Query("type"))
@@ -59,6 +95,7 @@ func GetAllLogs(c *gin.Context) {
 	if shouldHideLogContentByRole(c.GetInt("role")) {
 		hideLogContent(logs)
 	}
+	attachMMseqsLogChannels(logs)
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(logs)
 	common.ApiSuccess(c, pageInfo)

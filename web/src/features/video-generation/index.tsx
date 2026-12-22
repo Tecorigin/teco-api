@@ -68,6 +68,10 @@ type GeneratedVideo = PersistedGeneratedVideo
 
 const MAX_VIDEO_WIDTH = 1280
 const MAX_VIDEO_HEIGHT = 720
+const H3_RESOLUTIONS = ['480P', '768P', '1080P'] as const
+const H3_LORA_STEPS = 9
+const MIN_INFERENCE_STEPS = 2
+const H3_MAX_STEPS = 50
 const REFERENCE_FORMATS = {
   jpg: ['image', 10, 'image/jpeg'],
   jpeg: ['image', 10, 'image/jpeg'],
@@ -286,8 +290,16 @@ export function VideoGenerationPlayground() {
   const [width, setWidth] = useState(320)
   const [seconds, setSeconds] = useState(5)
   const [h3Seconds, setH3Seconds] = useState<number>()
-  const [h3Resolution, setH3Resolution] = useState<string>()
+  const [h3Resolution, setH3Resolution] =
+    useState<(typeof H3_RESOLUTIONS)[number]>()
   const [h3Ratio, setH3Ratio] = useState<string>()
+  const [h3Extra, setH3Extra] = useState({
+    seed: '123',
+    steps: String(H3_LORA_STEPS),
+    flow_shift: '12',
+    context_ir: true,
+    lora: false,
+  })
   const isH3 = isMiniMaxH3Model(model)
   const isBaseH3 = /^minimax-h3(?:-(?:ref2va|t2va))?$/i.test(model.trim())
   const h3MinimumSeconds = /^minimax-h3-max(?:-|$)/i.test(model) ? 5 : 4
@@ -297,14 +309,12 @@ export function VideoGenerationPlayground() {
     minimumSeconds,
     Math.min(isH3 ? 15 : Infinity, Math.floor(requestedSeconds || 1))
   )
-  const h3Resolutions = /^minimax-h3(?:-mg)?$/i.test(model)
-    ? ['768P', '2K', ...(/-mg$/i.test(model) ? [] : ['480P'])]
-    : ['768P', '480P']
   const [fps, setFps] = useState(16)
   const [showAllModels, setShowAllModels] = useState(false)
   const [learnedModels, setLearnedModels] = useState<string[]>([])
   const [isGenerating, setIsGenerating] = useState(false)
   const [videos, setVideos] = useState<GeneratedVideo[]>([])
+  const [resultResolution, setResultResolution] = useState('')
   const [previewVideo, setPreviewVideo] = useState<GeneratedVideo | null>(null)
   const [pendingRequest, setPendingRequest] =
     useState<VideoGenerationRequest | null>(null)
@@ -357,6 +367,15 @@ export function VideoGenerationPlayground() {
   const hasReferences = frameMode
     ? Boolean(frames.first || frames.last)
     : referenceImages.length > 0
+  const h3Steps = h3Extra.lora
+    ? H3_LORA_STEPS
+    : Math.min(
+        H3_MAX_STEPS,
+        Math.max(
+          MIN_INFERENCE_STEPS,
+          Math.floor(Number(h3Extra.steps || H3_LORA_STEPS))
+        )
+      )
   const canUseAdaptiveRatio =
     hasReferences && !/^minimax-h3-(?:lite|nc)$/i.test(model.trim())
   const defaultH3Ratio = canUseAdaptiveRatio ? 'adaptive' : '16:9'
@@ -366,10 +385,9 @@ export function VideoGenerationPlayground() {
       : defaultH3Ratio
   const ratio = frameMode ? 'adaptive' : referenceRatio
   const defaultH3Resolution = isBaseH3 && !hasReferences ? '480P' : '768P'
-  const resolution =
-    h3Resolution && h3Resolutions.includes(h3Resolution)
-      ? h3Resolution
-      : defaultH3Resolution
+  const resolution = h3Resolution ?? defaultH3Resolution
+  const flowShift = Number(h3Extra.flow_shift)
+  const isFlowShiftValid = Number.isFinite(flowShift) && flowShift > 0
 
   useEffect(() => {
     const localURLs = referenceImages.map(({ file, kind }) =>
@@ -467,31 +485,6 @@ export function VideoGenerationPlayground() {
     queryKey: ['video-generation-models', showAllModels],
     queryFn: () => getUserModels(showAllModels),
   })
-
-  useEffect(() => {
-    if (!isGenerating) return
-
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = t(
-        'Leaving this page will stop the current video generation task.'
-      )
-      return event.returnValue
-    }
-
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [isGenerating, t])
-
-  useEffect(() => {
-    return () => {
-      if (isGenerating) {
-        toast.warning(
-          t('Leaving this page will stop the current video generation task.')
-        )
-      }
-    }
-  }, [isGenerating, t])
 
   useEffect(() => {
     if (!activeTask?.taskId || !isGenerating) {
@@ -655,9 +648,21 @@ export function VideoGenerationPlayground() {
           }),
       size: `${Math.min(MAX_VIDEO_WIDTH, Math.max(1, Math.floor(width)))}x${Math.min(MAX_VIDEO_HEIGHT, Math.max(1, Math.floor(height)))}`,
       seconds: duration,
-      ...(isH3 ? { h3Resolution: resolution, h3Ratio: ratio } : {}),
+      ...(isH3
+        ? {
+            h3Resolution: resolution,
+            h3Ratio: ratio,
+            extra: {
+              seed: Math.floor(Number(h3Extra.seed || 123)),
+              steps: h3Steps,
+              flow_shift: flowShift,
+              context_ir: h3Extra.context_ir,
+              lora: h3Extra.lora,
+            },
+          }
+        : {}),
       response_format: 'url',
-      num_inference_steps: Math.max(1, Math.floor(steps)),
+      num_inference_steps: Math.max(MIN_INFERENCE_STEPS, Math.floor(steps)),
       seed: Math.floor(seed),
       guidance_scale: guidanceScale,
       guidance_scale_2: guidanceScale2,
@@ -665,12 +670,15 @@ export function VideoGenerationPlayground() {
     }
   }, [
     duration,
+    flowShift,
     fps,
     frameMode,
     frames,
     hasReferences,
     guidanceScale,
     guidanceScale2,
+    h3Extra,
+    h3Steps,
     ratio,
     height,
     isH3,
@@ -695,12 +703,20 @@ export function VideoGenerationPlayground() {
       toast.error(t('Please enter a prompt'))
       return
     }
+    if (isH3 && !isFlowShiftValid) {
+      setShowAdvancedSettings(true)
+      toast.error(`${t('Flow Shift')}: ${t('Please enter a valid number')}`)
+      return
+    }
     if (!normalizedPayload) {
       return
     }
 
     setIsGenerating(true)
     setVideos([])
+    setResultResolution(
+      normalizedPayload.h3Resolution ?? normalizedPayload.size
+    )
     setGeneratedNotice(null)
     setPendingRequest(normalizedPayload)
     setActiveTask({
@@ -840,7 +856,10 @@ export function VideoGenerationPlayground() {
     }
   }
 
-  const renderVideoGrid = (items: GeneratedVideo[]) => (
+  const renderVideoGrid = (
+    items: GeneratedVideo[],
+    videoResolution: string
+  ) => (
     <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
       {items.map((video, index) => (
         <div key={`${video.src}-${index}`} className='group space-y-2'>
@@ -888,7 +907,7 @@ export function VideoGenerationPlayground() {
               </span>
               <div className='flex flex-wrap gap-x-3 gap-y-1'>
                 <span>
-                  {t('Resolution')}: {width}×{height}
+                  {t('Resolution')}: {videoResolution}
                 </span>
                 <span>
                   {t('guidance_scale')}: {guidanceScale}
@@ -1297,7 +1316,7 @@ export function VideoGenerationPlayground() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {h3Resolutions.map((option) => (
+                          {H3_RESOLUTIONS.map((option) => (
                             <SelectItem key={option} value={option}>
                               {option}
                             </SelectItem>
@@ -1346,6 +1365,87 @@ export function VideoGenerationPlayground() {
                         }
                       />
                     </Label>
+                    {(
+                      [
+                        { key: 'seed', label: t('seed'), step: 1 },
+                        {
+                          key: 'steps',
+                          label: t('num_inference_steps'),
+                          step: 1,
+                          min: MIN_INFERENCE_STEPS,
+                          max: H3_MAX_STEPS,
+                        },
+                        {
+                          key: 'flow_shift',
+                          label: t('Flow Shift'),
+                          step: 'any',
+                        },
+                      ] as const
+                    ).map(({ key, label, step, ...limits }) => (
+                      <Label key={key} className='flex-col items-start'>
+                        {label}
+                        <Input
+                          type={key === 'flow_shift' ? 'text' : 'number'}
+                          inputMode={
+                            key === 'flow_shift' ? 'decimal' : undefined
+                          }
+                          step={key === 'flow_shift' ? undefined : step}
+                          {...limits}
+                          aria-invalid={
+                            key === 'flow_shift' && !isFlowShiftValid
+                          }
+                          disabled={key === 'steps' && h3Extra.lora}
+                          value={
+                            key === 'steps' && h3Extra.lora
+                              ? H3_LORA_STEPS
+                              : h3Extra[key]
+                          }
+                          onBlur={
+                            key === 'steps'
+                              ? () =>
+                                  setH3Extra((previous) => ({
+                                    ...previous,
+                                    steps: String(h3Steps),
+                                  }))
+                              : undefined
+                          }
+                          onChange={(event) => {
+                            const value = event.target.value
+                            if (
+                              key === 'flow_shift' &&
+                              !/^(?:(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d*)?|\.?)$/i.test(
+                                value
+                              )
+                            ) {
+                              return
+                            }
+                            setH3Extra((previous) => ({
+                              ...previous,
+                              [key]: value,
+                            }))
+                          }}
+                        />
+                      </Label>
+                    ))}
+                    {(
+                      [
+                        { key: 'context_ir', label: t('Context IR') },
+                        { key: 'lora', label: t('LoRA') },
+                      ] as const
+                    ).map(({ key, label }) => (
+                      <Label key={key} className='gap-3'>
+                        <Switch
+                          checked={h3Extra[key]}
+                          onCheckedChange={(checked) =>
+                            setH3Extra((previous) => ({
+                              ...previous,
+                              [key]: checked,
+                            }))
+                          }
+                        />
+                        {label}
+                      </Label>
+                    ))}
                   </div>
                 ) : (
                   <>
@@ -1354,10 +1454,17 @@ export function VideoGenerationPlayground() {
                         <Label>{t('num_inference_steps')}</Label>
                         <Input
                           type='number'
-                          min={1}
+                          min={MIN_INFERENCE_STEPS}
                           value={steps}
                           onChange={(e) =>
-                            setSteps(Number(e.target.value || 1))
+                            setSteps(
+                              Number(e.target.value || MIN_INFERENCE_STEPS)
+                            )
+                          }
+                          onBlur={() =>
+                            setSteps(
+                              Math.max(MIN_INFERENCE_STEPS, Math.floor(steps))
+                            )
                           }
                         />
                       </div>
@@ -1503,7 +1610,7 @@ export function VideoGenerationPlayground() {
                     <Clock3 className='h-3.5 w-3.5' />
                     <span>
                       {t('Current task')}: {pendingRequest.model} ·{' '}
-                      {pendingRequest.size}
+                      {pendingRequest.h3Resolution ?? pendingRequest.size}
                     </span>
                   </div>
                 )}
@@ -1513,7 +1620,7 @@ export function VideoGenerationPlayground() {
                 {t('No videos yet. Enter a prompt and click generate.')}
               </p>
             ) : (
-              renderVideoGrid(videos)
+              renderVideoGrid(videos, resultResolution)
             )}
           </CardContent>
         </Card>
@@ -1553,7 +1660,9 @@ export function VideoGenerationPlayground() {
                       </div>
                     </div>
                     <div className='text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs'>
-                      <span>{item.request.size}</span>
+                      <span>
+                        {item.request.h3Resolution ?? item.request.size}
+                      </span>
                       <span>
                         {t('guidance_scale')}: {item.request.guidance_scale}
                       </span>
@@ -1574,7 +1683,10 @@ export function VideoGenerationPlayground() {
                       'Some historical videos use temporary URLs and may expire.'
                     )}
                   </p>
-                  {renderVideoGrid(item.videos)}
+                  {renderVideoGrid(
+                    item.videos,
+                    item.request.h3Resolution ?? item.request.size
+                  )}
                 </div>
               ))
             )}

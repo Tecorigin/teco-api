@@ -465,6 +465,14 @@ func validateTwoFactorAuth(twoFA *model.TwoFA, code string) bool {
 
 // validateChannel 通用的渠道校验函数
 func validateChannel(channel *model.Channel, isAdd bool) error {
+	if channel == nil {
+		return fmt.Errorf("channel cannot be empty")
+	}
+	if channel.Type == constant.ChannelTypeMMseqs {
+		if channel.BaseURL == nil || !service.ValidMMseqsBaseURL(*channel.BaseURL) {
+			return fmt.Errorf("MMseqs requires an HTTP or HTTPS base URL")
+		}
+	}
 	// 校验 channel settings
 	if err := channel.ValidateSettings(); err != nil {
 		return fmt.Errorf("渠道额外设置[channel setting] 格式错误：%s", err.Error())
@@ -472,7 +480,7 @@ func validateChannel(channel *model.Channel, isAdd bool) error {
 
 	// 如果是添加操作，检查 channel 和 key 是否为空
 	if isAdd {
-		if channel == nil || channel.Key == "" {
+		if channel.Key == "" && channel.Type != constant.ChannelTypeMMseqs {
 			return fmt.Errorf("channel cannot be empty")
 		}
 
@@ -612,6 +620,9 @@ func AddChannel(c *gin.Context) {
 	}
 
 	addChannelRequest.Channel.CreatedTime = common.GetTimestamp()
+	if addChannelRequest.Channel.Type == constant.ChannelTypeMMseqs {
+		addChannelRequest.Mode = "single"
+	}
 	keys := make([]string, 0)
 	switch addChannelRequest.Mode {
 	case "multi_to_single":
@@ -667,7 +678,7 @@ func AddChannel(c *gin.Context) {
 
 	channels := make([]model.Channel, 0, len(keys))
 	for _, key := range keys {
-		if key == "" {
+		if key == "" && addChannelRequest.Channel.Type != constant.ChannelTypeMMseqs {
 			continue
 		}
 		localChannel := addChannelRequest.Channel

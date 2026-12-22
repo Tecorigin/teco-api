@@ -115,6 +115,9 @@ func PrepareRequestRouting(c *gin.Context, name, group string) error {
 }
 
 func routingFeatures(body []byte, modelName, path string) (int, float64, error) {
+	if constant.IsMMseqsSubmitPath(path) && modelName == string(constant.TaskPlatformMMseqs) {
+		return 0, 1, nil
+	}
 	if !gjson.ValidBytes(body) {
 		return 0, 0, &RoutingError{http.StatusBadRequest, "routing_invalid_json"}
 	}
@@ -258,7 +261,11 @@ func AcquireManagedRoutingChannel(c *gin.Context, channelID int) error {
 				if err != nil {
 					return err
 				}
-				_, work, err := routingFeatures(body, gjson.GetBytes(body, "model").String(), c.Request.URL.Path)
+				name := gjson.GetBytes(body, "model").String()
+				if constant.IsMMseqsSubmitPath(c.Request.URL.Path) {
+					name = string(constant.TaskPlatformMMseqs)
+				}
+				_, work, err := routingFeatures(body, name, c.Request.URL.Path)
 				if err != nil {
 					return err
 				}
@@ -366,6 +373,17 @@ func selectRoutedChannel(param *RetryParam) (*model.Channel, string, error) {
 		var selected *model.Channel
 		selectedGroup := ""
 		for _, channelID := range instance.ChannelIDs {
+			if param.mmseqs != nil {
+				group, exists := param.mmseqs.groups[channelID]
+				if !exists {
+					continue
+				}
+				upstream := param.mmseqs.channels[channelID]
+				if selected == nil || param.mmseqs.prefer(upstream, selected) {
+					selected, selectedGroup = upstream, group
+				}
+				continue
+			}
 			if specific := common.GetContextKeyString(param.Ctx, constant.ContextKeyTokenSpecificChannelId); specific != "" && specific != strconv.Itoa(channelID) {
 				continue
 			}
@@ -411,12 +429,15 @@ func selectRoutedChannel(param *RetryParam) (*model.Channel, string, error) {
 	}
 	rand.Shuffle(len(candidates), func(left, right int) { candidates[left], candidates[right] = candidates[right], candidates[left] })
 	sort.SliceStable(candidates, func(left, right int) bool {
+		if param.mmseqs != nil {
+			return param.mmseqs.prefer(candidates[left].channel, candidates[right].channel)
+		}
 		if candidates[left].channel.GetPriority() != candidates[right].channel.GetPriority() {
 			return candidates[left].channel.GetPriority() > candidates[right].channel.GetPriority()
 		}
 		return candidates[left].score < candidates[right].score
 	})
-	if hasPreferred {
+	if hasPreferred && param.mmseqs == nil {
 		for index, option := range candidates {
 			if option.channel.Id == preferred && option.channel.GetPriority() == candidates[0].channel.GetPriority() && option.score <= candidates[0].score*1.05 {
 				candidates[0], candidates[index] = candidates[index], candidates[0]

@@ -94,7 +94,22 @@ export interface ChannelAffinityInfo {
 }
 
 export interface LogOtherData {
+  mmseqs_request?: {
+    queries?: string[]
+    user_agent?: string
+    msa_tier?: string
+    q?: string
+    mode?: string
+    email?: string
+  }
   admin_info?: {
+    mmseqs_upstream_attempts?: {
+      channel_id: number
+      http_status?: number
+      status?: string
+      error_code?: string
+      reason?: string
+    }[]
     is_multi_key?: boolean
     multi_key_index?: number
     use_channel?: number[]
@@ -175,6 +190,16 @@ export interface LogOtherData {
   // billing_mode === 'tiered_expr'. expr_b64 is the base64-encoded billing
   // expression and matched_tier is the label of the tier that fired.
   billing_mode?: string
+  mmseqs_characters?: number
+  sequence_count?: number
+  residue_count?: number
+  residue_counts?: number[]
+  total_residue_count?: number
+  mmseqs_price_per_100_residues?: number
+  mmseqs_price_expression?: string
+  mmseqs_billing_formula?: string
+  mmseqs_matched_tier?: string
+  mmseqs_price_per_100_characters?: number
   expr_b64?: string
   matched_tier?: string
   pdf_page_count?: number
@@ -270,6 +295,7 @@ export interface MidjourneyLog {
 // ============================================================================
 
 export interface TaskLog {
+  mmseqs_channel_ids?: number[]
   id: number
   user_id: number
   username?: string

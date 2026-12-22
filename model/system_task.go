@@ -358,14 +358,24 @@ func MarkSystemTaskLeaseExpired(taskID string) error {
 }
 
 func ExpireStaleSystemTaskLocks(now int64) error {
+	if err := DB.Model(&SystemTask{}).
+		Where("status = ?", SystemTaskStatusRunning).
+		Where(`NOT EXISTS (SELECT 1 FROM system_task_locks
+			WHERE system_task_locks.type = system_tasks.type
+			AND system_task_locks.task_id = system_tasks.task_id
+			AND system_task_locks.locked_by = system_tasks.locked_by
+			AND system_task_locks.locked_until >= ?)`, now).
+		Updates(map[string]any{
+			"status": SystemTaskStatusFailed, "active_key": nil,
+			"error": "task lease expired", "updated_at": now,
+		}).Error; err != nil {
+		return err
+	}
 	var locks []*SystemTaskLock
 	if err := DB.Where("locked_until < ?", now).Find(&locks).Error; err != nil {
 		return err
 	}
 	for _, lock := range locks {
-		if err := MarkSystemTaskLeaseExpired(lock.TaskID); err != nil {
-			return err
-		}
 		result := DB.Where("type = ? AND task_id = ? AND locked_by = ? AND locked_until < ?", lock.Type, lock.TaskID, lock.LockedBy, now).
 			Delete(&SystemTaskLock{})
 		if result.Error != nil {

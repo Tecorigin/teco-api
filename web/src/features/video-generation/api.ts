@@ -76,7 +76,14 @@ export async function generateVideos(
   payload: VideoGenerationRequest
 ): Promise<VideoGenerationResponse> {
   const isH3 = isMiniMaxH3Model(payload.model)
-  const { references = [], frames, h3Resolution, h3Ratio, ...request } = payload
+  const {
+    references = [],
+    frames,
+    h3Resolution,
+    h3Ratio,
+    extra,
+    ...request
+  } = payload
   if (frames && (!isH3 || (!frames.first && !frames.last))) {
     throw new Error('Invalid MiniMax H3 frame request')
   }
@@ -116,6 +123,7 @@ export async function generateVideos(
         duration: payload.seconds,
         resolution: h3Resolution,
         ratio: frames ? 'adaptive' : h3Ratio,
+        extra,
         content,
       }
     : {

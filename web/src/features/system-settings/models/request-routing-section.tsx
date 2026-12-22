@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { getChannels } from '@/features/channels/api'
+import { CHANNEL_TYPE_MMSEQS } from '@/features/channels/constants'
 
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
@@ -112,7 +113,7 @@ export function RequestRoutingSection(props: { value: string }) {
           ...items.map((channel) => ({
             id: channel.id,
             name: channel.name,
-            models: channel.models,
+            models: channel.type === CHANNEL_TYPE_MMSEQS ? 'mmseqs' : channel.models,
             group: channel.group,
           }))
         )
@@ -181,7 +182,7 @@ export function RequestRoutingSection(props: { value: string }) {
         .flatMap((channel) => channel.models.split(','))
         .filter(Boolean)
     ),
-  ].map((value) => ({ value, label: value }))
+  ].map((value) => ({ value, label: value === 'mmseqs' ? t('MMseqs') : value }))
   const groupOptions = [
     ...new Set(
       [
